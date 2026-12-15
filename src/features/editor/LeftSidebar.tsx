@@ -150,16 +150,16 @@ export function TopToolsBar({
     <div
       role="toolbar"
       aria-label="Canvas tools"
-      className="flex h-10 shrink-0 items-center gap-2 border-b border-white/10 bg-[var(--panel)] px-3"
+      className="flex h-10 shrink-0 items-center justify-center border-b border-white/10 bg-[var(--panel)] px-3"
     >
-      <span className="shrink-0 text-[9px] font-bold uppercase tracking-widest text-[var(--panel-muted)]/75">
-        Tools
-      </span>
-      <span className="h-4 w-px shrink-0 bg-white/10" aria-hidden="true" />
       <div
-        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+        className="flex max-w-full items-center gap-1 overflow-x-auto"
         style={{ scrollbarWidth: 'none' }}
       >
+        <span className="mr-1 shrink-0 text-[9px] font-bold uppercase tracking-widest text-[var(--panel-muted)]/75">
+          Tools
+        </span>
+        <span className="mr-1 h-4 w-px shrink-0 bg-white/10" aria-hidden="true" />
         {TOOLBOX_COMPONENTS.map((tool) => {
           const Icon = tool.icon;
           const active = activeTool === tool.type;
