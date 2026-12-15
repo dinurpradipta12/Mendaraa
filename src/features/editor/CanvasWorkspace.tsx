@@ -10,6 +10,7 @@ import { ComponentRenderer } from '../../components/renderer/ComponentRenderer';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { useEditorStore } from './editorStore';
 import { PageTransitionModal } from './PageTransitionModal';
+import { COVER_GATE_ANIMATION_LABELS } from '../../core/animation/coverGate';
 import {
   classifyMediaFile,
   computeFittedMediaBox,
@@ -121,7 +122,6 @@ export function CanvasWorkspace() {
     addComponent,
     addMediaAsset,
     updateAudio,
-    setCoverGateEnabled,
     setSelectedIds,
     enterGroupIsolation,
     exitGroupIsolation,
@@ -154,7 +154,10 @@ export function CanvasWorkspace() {
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; cmpId: string } | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [transitionModalPageId, setTransitionModalPageId] = useState<string | null>(null);
+  const [transitionModal, setTransitionModal] = useState<{
+    pageId: string;
+    tab: 'transition' | 'cover-gate';
+  } | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [intakeToast, setIntakeToast] = useState<{ message: string; tone: 'ok' | 'error' } | null>(null);
   const dragDepthRef = useRef(0);
@@ -1635,14 +1638,17 @@ export function CanvasWorkspace() {
                     {pgIdx === 0 && (
                       <button
                         type="button"
-                        onClick={() => setCoverGateEnabled(!document.publish.coverGateEnabled)}
+                        onClick={() => {
+                          setActivePage(pg.id);
+                          setTransitionModal({ pageId: pg.id, tab: 'cover-gate' });
+                        }}
                         title={
                           document.publish.coverGateEnabled
-                            ? 'Cover Gate Aktif — Page 1 terkunci hingga tombol Buka Undangan diklik (klik untuk nonaktifkan)'
-                            : 'Cover Gate Nonaktif — klik untuk jadikan Page 1 sebagai sampul pembuka terkunci'
+                            ? `Cover Gate Aktif (${COVER_GATE_ANIMATION_LABELS[document.publish.coverGateAnimation ?? 'slide-up']}) — klik untuk atur animasi buka sampul atau nonaktifkan`
+                            : 'Cover Gate Nonaktif — klik untuk aktifkan & pilih animasi buka sampul'
                         }
-                        aria-label="Toggle Cover Gate on Page 1"
-                        className={`inline-flex h-6 items-center gap-1 rounded-full px-2 text-[10px] font-semibold ring-1 transition ${
+                        aria-label="Configure Cover Gate and opening animation"
+                        className={`inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[10px] font-semibold ring-1 transition ${
                           document.publish.coverGateEnabled
                             ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-[var(--accent)]/40 hover:bg-[var(--accent)] hover:text-white'
                             : 'bg-[var(--card)] text-[var(--muted)] ring-[var(--line-2)] hover:text-[var(--ink)]'
@@ -1653,14 +1659,18 @@ export function CanvasWorkspace() {
                         ) : (
                           <LockOpen className="h-3 w-3" />
                         )}
-                        <span>Cover Gate</span>
+                        <span>
+                          {document.publish.coverGateEnabled
+                            ? `Cover Gate · ${COVER_GATE_ANIMATION_LABELS[document.publish.coverGateAnimation ?? 'slide-up']}`
+                            : 'Cover Gate'}
+                        </span>
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => {
                         setActivePage(pg.id);
-                        setTransitionModalPageId(pg.id);
+                        setTransitionModal({ pageId: pg.id, tab: 'transition' });
                       }}
                       title={`Page Transition (${pg.transition})`}
                       aria-label={`Edit transition for ${pg.name}`}
@@ -2343,10 +2353,11 @@ export function CanvasWorkspace() {
         </div>
       </ModalDialog>
 
-      {/* Page Transition Editor Modal */}
+      {/* Page Transition & Cover Gate Animation Modal */}
       <PageTransitionModal
-        pageId={transitionModalPageId}
-        onClose={() => setTransitionModalPageId(null)}
+        pageId={transitionModal?.pageId ?? null}
+        initialTab={transitionModal?.tab ?? 'transition'}
+        onClose={() => setTransitionModal(null)}
       />
     </div>
   );

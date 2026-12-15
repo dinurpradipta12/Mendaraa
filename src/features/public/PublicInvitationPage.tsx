@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { MailOpen, Music, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import type { Breakpoint, InvitationDocument } from '../../core/document/schema';
 import { parseYouTubeUrl } from '../../core/utils/youtube';
+import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
 import { repository } from '../../services/repository';
 import { FontLoader } from '../../components/renderer/FontLoader';
 import { PageRenderer } from '../../components/renderer/PageRenderer';
@@ -179,12 +180,16 @@ export function PublicInvitationPage() {
       {useCustomCoverGate && coverPage && (
         <div
           aria-hidden={opened}
-          className={`fixed inset-0 z-40 overflow-hidden transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-            opened
-              ? 'pointer-events-none -translate-y-full opacity-0'
-              : 'translate-y-0 opacity-100'
-          }`}
-          style={{ backgroundColor: doc.theme.backgroundColor }}
+          className="fixed inset-0 z-40 overflow-hidden motion-reduce:transition-none"
+          style={{
+            backgroundColor: doc.theme.backgroundColor,
+            ...getCoverGateOverlayStyle(
+              doc.publish.coverGateAnimation ?? 'slide-up',
+              opened,
+              doc.publish.coverGateDurationMs ?? 750,
+              doc.publish.coverGateEasing
+            ),
+          }}
         >
           <PageRenderer
             page={coverPage}

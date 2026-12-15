@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Breakpoint, InvitationDocument } from '../../core/document/schema';
+import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
 import { PageRenderer } from '../../components/renderer/PageRenderer';
 import { SlidingPillGroup } from '../../components/ui/SlidingPillGroup';
 
@@ -353,12 +354,16 @@ export function FullScreenPreviewModal({
             {hasCoverGate && coverPage && (
               <div
                 aria-hidden={coverOpened}
-                className={`absolute inset-0 z-30 overflow-hidden transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-                  coverOpened
-                    ? 'pointer-events-none -translate-y-full opacity-0'
-                    : 'translate-y-0 opacity-100'
-                }`}
-                style={{ backgroundColor: doc.theme.backgroundColor }}
+                className="absolute inset-0 z-30 overflow-hidden motion-reduce:transition-none"
+                style={{
+                  backgroundColor: doc.theme.backgroundColor,
+                  ...getCoverGateOverlayStyle(
+                    doc.publish.coverGateAnimation ?? 'slide-up',
+                    coverOpened,
+                    doc.publish.coverGateDurationMs ?? 750,
+                    doc.publish.coverGateEasing
+                  ),
+                }}
               >
                 <PageRenderer
                   page={coverPage}

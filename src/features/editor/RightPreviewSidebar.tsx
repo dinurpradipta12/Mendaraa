@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { Breakpoint, ComponentStyle } from '../../core/document/schema';
 import { getPageContentBounds, resolveFrame } from '../../core/document/defaults';
+import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
 import { PageRenderer } from '../../components/renderer/PageRenderer';
 import { SlidingPillGroup } from '../../components/ui/SlidingPillGroup';
 import { useEditorStore } from './editorStore';
@@ -390,12 +391,16 @@ export function RightPreviewSidebar() {
       {hasCoverGate && coverPage && (
         <div
           aria-hidden={coverOpened}
-          className={`absolute inset-0 z-20 overflow-hidden transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-            coverOpened
-              ? 'pointer-events-none -translate-y-full opacity-0'
-              : 'translate-y-0 opacity-100'
-          }`}
-          style={{ backgroundColor: document.theme.backgroundColor }}
+          className="absolute inset-0 z-20 overflow-hidden motion-reduce:transition-none"
+          style={{
+            backgroundColor: document.theme.backgroundColor,
+            ...getCoverGateOverlayStyle(
+              document.publish.coverGateAnimation ?? 'slide-up',
+              coverOpened,
+              document.publish.coverGateDurationMs ?? 750,
+              document.publish.coverGateEasing
+            ),
+          }}
         >
           <PageRenderer
             page={coverPage}

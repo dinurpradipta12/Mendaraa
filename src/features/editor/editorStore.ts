@@ -137,6 +137,14 @@ interface EditorState {
   applyTheme: (theme: ThemeConfig, selective: boolean) => void;
   updateAudio: (patch: Partial<InvitationDocument['audio']>) => void;
   setCoverGateEnabled: (enabled: boolean) => void;
+  updateCoverGateConfig: (
+    patch: Partial<
+      Pick<
+        InvitationDocument['publish'],
+        'coverGateEnabled' | 'coverGateAnimation' | 'coverGateDurationMs' | 'coverGateEasing'
+      >
+    >
+  ) => void;
   addMediaAsset: (asset: MediaAssetRef) => void;
   removeMediaAsset: (assetId: string) => void;
   addCustomFont: (font: CustomFontAsset) => void;
@@ -992,6 +1000,20 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       document: {
         ...document,
         publish: { ...document.publish, coverGateEnabled: enabled },
+        updatedAt: new Date().toISOString(),
+      },
+      saveStatus: 'dirty',
+    });
+  },
+
+  updateCoverGateConfig: (patch) => {
+    const { document, pushSnapshot } = get();
+    if (!document) return;
+    pushSnapshot();
+    set({
+      document: {
+        ...document,
+        publish: { ...document.publish, ...patch },
         updatedAt: new Date().toISOString(),
       },
       saveStatus: 'dirty',

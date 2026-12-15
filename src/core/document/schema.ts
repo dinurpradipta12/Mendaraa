@@ -301,12 +301,27 @@ export const MediaAssetRefSchema = z.object({
 });
 export type MediaAssetRef = z.infer<typeof MediaAssetRefSchema>;
 
+export const CoverGateAnimationSchema = z.enum([
+  'slide-up',
+  'slide-down',
+  'fade',
+  'zoom-out',
+  'blur-dissolve',
+  'curtain-split',
+  'flip-open',
+  'circle-reveal',
+]);
+export type CoverGateAnimation = z.infer<typeof CoverGateAnimationSchema>;
+
 export const PublishConfigSchema = z.object({
   slug: z.string().default(''),
   seoTitle: z.string().default(''),
   seoDescription: z.string().default(''),
   ogImageUrl: z.string().default(''),
   coverGateEnabled: z.boolean().default(true),
+  coverGateAnimation: CoverGateAnimationSchema.default('slide-up').optional(),
+  coverGateDurationMs: z.number().min(250).max(2000).default(750).optional(),
+  coverGateEasing: z.string().default('cubic-bezier(0.22, 1, 0.36, 1)').optional(),
   coverButtonLabel: z.string().default('Open Invitation'),
   coverGreetingPrefix: z.string().default('Dear'),
   allowRsvpUpdate: z.boolean().default(true),
