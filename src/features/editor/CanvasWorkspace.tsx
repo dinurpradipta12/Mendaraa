@@ -1600,6 +1600,9 @@ export function CanvasWorkspace() {
           {document.pages.map((pg, pgIdx) => {
             const isActivePg = pg.id === page.id;
             const pgDims = pg.canvas[breakpoint];
+            const visualW = pgDims.width * zoom;
+            const minHeaderW = pgIdx === 0 ? 420 : 280;
+            const headerScale = Math.max(0.42, Math.min(1, visualW / minHeaderW));
             const pgBg = pg.background;
             const pgBounds = getPageContentBounds(pg);
             const pgVisible = [...pg.components]
@@ -1612,99 +1615,111 @@ export function CanvasWorkspace() {
                 data-canvas-page-id={pg.id}
                 className="flex flex-col items-center gap-2 shrink-0"
               >
-                {/* Page Header Strip */}
+                {/* Page Header Strip (scales proportionally when canvas is zoomed out or narrow) */}
                 <div
-                  className="flex items-center justify-between gap-2 text-[11px] font-semibold"
-                  style={{ width: pgDims.width * zoom }}
+                  className="relative flex shrink-0 items-center"
+                  style={{
+                    width: visualW,
+                    height: Math.round(28 * headerScale),
+                  }}
                 >
-                  <button
-                    type="button"
-                    onClick={() => setActivePage(pg.id)}
-                    className="flex items-center gap-2 text-left transition-colors hover:text-[var(--ink)]"
+                  <div
+                    className="flex origin-left items-center justify-between gap-2 whitespace-nowrap text-[11px] font-semibold"
+                    style={{
+                      width: visualW / headerScale,
+                      height: 28,
+                      transform: headerScale < 1 ? `scale(${headerScale})` : undefined,
+                    }}
                   >
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        isActivePg ? 'bg-[var(--accent)]' : 'bg-[var(--line-2)]'
-                      }`}
-                    />
-                    <span className={isActivePg ? 'text-[var(--ink)]' : 'text-[var(--muted)]'}>
-                      Page {pgIdx + 1} · {pg.name}
-                    </span>
-                    <span className="text-[10px] font-medium text-[var(--muted)]">
-                      {pgDims.width} × {pgDims.height}
-                    </span>
-                  </button>
-                  <div className="flex items-center gap-1.5">
-                    {pgIdx === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActivePage(pg.id)}
+                      className="flex shrink-0 items-center gap-1.5 text-left transition-colors hover:text-[var(--ink)]"
+                    >
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${
+                          isActivePg ? 'bg-[var(--accent)]' : 'bg-[var(--line-2)]'
+                        }`}
+                      />
+                      <span className={isActivePg ? 'text-[var(--ink)]' : 'text-[var(--muted)]'}>
+                        Page {pgIdx + 1} · {pg.name}
+                      </span>
+                      <span className="text-[10px] font-medium text-[var(--muted)]">
+                        {pgDims.width} × {pgDims.height}
+                      </span>
+                    </button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {pgIdx === 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActivePage(pg.id);
+                            setTransitionModal({ pageId: pg.id, tab: 'cover-gate' });
+                          }}
+                          title={
+                            document.publish.coverGateEnabled
+                              ? `Cover Gate Aktif (${COVER_GATE_ANIMATION_LABELS[document.publish.coverGateAnimation ?? 'slide-up']}) — klik untuk atur animasi buka sampul atau nonaktifkan`
+                              : 'Cover Gate Nonaktif — klik untuk aktifkan & pilih animasi buka sampul'
+                          }
+                          aria-label="Configure Cover Gate and opening animation"
+                          className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-[10px] font-semibold ring-1 transition ${
+                            document.publish.coverGateEnabled
+                              ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-[var(--accent)]/40 hover:bg-[var(--accent)] hover:text-white'
+                              : 'bg-[var(--card)] text-[var(--muted)] ring-[var(--line-2)] hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          {document.publish.coverGateEnabled ? (
+                            <Lock className="h-3 w-3 shrink-0" />
+                          ) : (
+                            <LockOpen className="h-3 w-3 shrink-0" />
+                          )}
+                          <span>
+                            {document.publish.coverGateEnabled
+                              ? `Cover Gate · ${COVER_GATE_ANIMATION_LABELS[document.publish.coverGateAnimation ?? 'slide-up']}`
+                              : 'Cover Gate'}
+                          </span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
                           setActivePage(pg.id);
-                          setTransitionModal({ pageId: pg.id, tab: 'cover-gate' });
+                          setTransitionModal({ pageId: pg.id, tab: 'transition' });
                         }}
-                        title={
-                          document.publish.coverGateEnabled
-                            ? `Cover Gate Aktif (${COVER_GATE_ANIMATION_LABELS[document.publish.coverGateAnimation ?? 'slide-up']}) — klik untuk atur animasi buka sampul atau nonaktifkan`
-                            : 'Cover Gate Nonaktif — klik untuk aktifkan & pilih animasi buka sampul'
-                        }
-                        aria-label="Configure Cover Gate and opening animation"
-                        className={`inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[10px] font-semibold ring-1 transition ${
-                          document.publish.coverGateEnabled
+                        title={`Page Transition (${pg.transition})`}
+                        aria-label={`Edit transition for ${pg.name}`}
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ring-1 transition ${
+                          pg.transition !== 'none'
                             ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-[var(--accent)]/40 hover:bg-[var(--accent)] hover:text-white'
                             : 'bg-[var(--card)] text-[var(--muted)] ring-[var(--line-2)] hover:text-[var(--ink)]'
                         }`}
                       >
-                        {document.publish.coverGateEnabled ? (
-                          <Lock className="h-3 w-3" />
-                        ) : (
-                          <LockOpen className="h-3 w-3" />
-                        )}
-                        <span>
-                          {document.publish.coverGateEnabled
-                            ? `Cover Gate · ${COVER_GATE_ANIMATION_LABELS[document.publish.coverGateAnimation ?? 'slide-up']}`
-                            : 'Cover Gate'}
-                        </span>
+                        <Sparkles className="h-3.5 w-3.5" />
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActivePage(pg.id);
-                        setTransitionModal({ pageId: pg.id, tab: 'transition' });
-                      }}
-                      title={`Page Transition (${pg.transition})`}
-                      aria-label={`Edit transition for ${pg.name}`}
-                      className={`flex h-6 w-6 items-center justify-center rounded-full ring-1 transition ${
-                        pg.transition !== 'none'
-                          ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-[var(--accent)]/40 hover:bg-[var(--accent)] hover:text-white'
-                          : 'bg-[var(--card)] text-[var(--muted)] ring-[var(--line-2)] hover:text-[var(--ink)]'
-                      }`}
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => duplicatePage(pg.id)}
-                      title="Duplicate page"
-                      aria-label={`Duplicate ${pg.name}`}
-                      className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--card)] text-[var(--muted)] ring-1 ring-[var(--line-2)] transition hover:text-[var(--ink)]"
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={document.pages.length <= 1}
-                      onClick={() => deletePage(pg.id)}
-                      title={
-                        document.pages.length <= 1
-                          ? 'Minimal harus ada 1 halaman'
-                          : 'Delete page'
-                      }
-                      aria-label={`Delete ${pg.name}`}
-                      className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--card)] text-[var(--muted)] ring-1 ring-[var(--line-2)] transition hover:bg-rose-50 hover:text-rose-600 hover:ring-rose-200 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-[var(--card)] disabled:hover:text-[var(--muted)] disabled:hover:ring-[var(--line-2)]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => duplicatePage(pg.id)}
+                        title="Duplicate page"
+                        aria-label={`Duplicate ${pg.name}`}
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--card)] text-[var(--muted)] ring-1 ring-[var(--line-2)] transition hover:text-[var(--ink)]"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={document.pages.length <= 1}
+                        onClick={() => deletePage(pg.id)}
+                        title={
+                          document.pages.length <= 1
+                            ? 'Minimal harus ada 1 halaman'
+                            : 'Delete page'
+                        }
+                        aria-label={`Delete ${pg.name}`}
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--card)] text-[var(--muted)] ring-1 ring-[var(--line-2)] transition hover:bg-rose-50 hover:text-rose-600 hover:ring-rose-200 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-[var(--card)] disabled:hover:text-[var(--muted)] disabled:hover:ring-[var(--line-2)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -2085,16 +2100,32 @@ export function CanvasWorkspace() {
             );
           })}
 
-          {/* Add Page CTA directly beneath the last artboard (Canva-style) */}
-          <button
-            type="button"
-            onClick={() => addPage()}
-            style={{ width: dims.width * zoom }}
-            className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--line-2)] bg-[var(--card)]/70 text-xs font-semibold text-[var(--muted)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-text)]"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Add Page</span>
-          </button>
+          {/* Add Page CTA directly beneath the last artboard (scales proportionally with canvas) */}
+          {(() => {
+            const ctaVisualW = dims.width * zoom;
+            const ctaScale = Math.max(0.55, Math.min(1, ctaVisualW / 300));
+            return (
+              <button
+                type="button"
+                onClick={() => addPage()}
+                style={{
+                  width: ctaVisualW,
+                  height: Math.round(44 * ctaScale),
+                  fontSize: Math.round(12 * ctaScale),
+                  borderRadius: Math.round(16 * ctaScale),
+                }}
+                className="flex shrink-0 items-center justify-center gap-1.5 border border-dashed border-[var(--line-2)] bg-[var(--card)]/70 font-semibold text-[var(--muted)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-text)]"
+              >
+                <Plus
+                  style={{
+                    width: Math.round(16 * ctaScale),
+                    height: Math.round(16 * ctaScale),
+                  }}
+                />
+                <span>Add Page</span>
+              </button>
+            );
+          })()}
         </div>
       </div>
 
