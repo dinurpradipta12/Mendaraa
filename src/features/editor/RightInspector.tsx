@@ -119,6 +119,7 @@ export function InspectorContent() {
     setSelectedIds,
     updateComponent,
     updateComponentFrame,
+    pushSnapshot,
     alignSelected,
     distributeSelected,
     groupSelected,
@@ -279,6 +280,172 @@ export function InspectorContent() {
               </button>
             </div>
           </div>
+
+          {/* Group Typography & Color Controls */}
+          {(() => {
+            const selectedComps = page.components.filter((c) => selectedIds.includes(c.id));
+            const textLikeComps = selectedComps.filter(
+              (c) => c.type === 'text' || c.type === 'button' || Boolean(c.style.typography)
+            );
+            const firstColored =
+              textLikeComps[0] ??
+              selectedComps.find((c) => c.style.color) ??
+              selectedComps[0];
+            const currentColor = firstColored?.style.color ?? document.theme.textColor;
+            const currentFont = textLikeComps[0]?.style.typography?.fontFamily ?? '';
+            const currentOpacity = selectedComps[0]?.style.opacity ?? 1;
+
+            const applyGroupTextColor = (hex: string) => {
+              pushSnapshot();
+              for (const cmp of selectedComps) {
+                const usesForeground =
+                  cmp.type === 'text' ||
+                  cmp.type === 'button' ||
+                  cmp.type === 'icon' ||
+                  cmp.type === 'divider' ||
+                  Boolean(cmp.style.typography) ||
+                  (cmp.type === 'shape' &&
+                    (cmp.props.shapeKind === 'vector-asset' ||
+                      cmp.props.shapeKind === 'iconify-svg' ||
+                      cmp.props.shapeKind === 'decorative-graphic'));
+                if (usesForeground) {
+                  updateComponent(
+                    cmp.id,
+                    (c) => ({ ...c, style: { ...c.style, color: hex } }),
+                    false
+                  );
+                }
+              }
+            };
+
+            const applyGroupFont = (fontFamily: string) => {
+              if (!fontFamily || textLikeComps.length === 0) return;
+              pushSnapshot();
+              for (const cmp of textLikeComps) {
+                updateComponent(
+                  cmp.id,
+                  (c) => ({
+                    ...c,
+                    style: {
+                      ...c.style,
+                      typography: {
+                        fontSize: c.style.typography?.fontSize ?? 16,
+                        fontWeight: c.style.typography?.fontWeight ?? 400,
+                        lineHeight: c.style.typography?.lineHeight ?? 1.4,
+                        letterSpacing: c.style.typography?.letterSpacing ?? 0,
+                        textAlign: c.style.typography?.textAlign ?? 'center',
+                        textTransform: c.style.typography?.textTransform ?? 'none',
+                        textDecoration: c.style.typography?.textDecoration ?? 'none',
+                        ...(c.style.typography ?? {}),
+                        fontFamily,
+                      },
+                    },
+                  }),
+                  false
+                );
+              }
+            };
+
+            const applyGroupOpacity = (opacity: number) => {
+              for (const cmp of selectedComps) {
+                updateComponent(
+                  cmp.id,
+                  (c) => ({ ...c, style: { ...c.style, opacity } }),
+                  false
+                );
+              }
+            };
+
+            return (
+              <div className="space-y-3 border-t border-stone-100 pt-3">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+                  Warna & Gaya Group
+                </div>
+
+                {/* Color Picker + Quick Swatches */}
+                <div className="space-y-2">
+                  <label className="flex items-center justify-between rounded-lg border border-stone-200 px-2.5 py-1.5">
+                    <span className="text-[11px] font-medium text-stone-700">
+                      Warna Tulisan ({textLikeComps.length > 0 ? textLikeComps.length : selectedComps.length})
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-[10px] text-stone-500">{currentColor}</span>
+                      <input
+                        type="color"
+                        value={currentColor.startsWith('#') ? currentColor : '#171f31'}
+                        onChange={(e) => applyGroupTextColor(e.target.value)}
+                        className="h-5 w-6 cursor-pointer border-0"
+                      />
+                    </div>
+                  </label>
+
+                  <div className="flex items-center gap-1.5">
+                    {[
+                      '#ffffff',
+                      '#000000',
+                      document.theme.textColor,
+                      document.theme.primaryColor,
+                      document.theme.accentColor,
+                      '#c6a56b',
+                    ].map((swatch, idx) => (
+                      <button
+                        key={`${swatch}-${idx}`}
+                        type="button"
+                        onClick={() => applyGroupTextColor(swatch)}
+                        title={`Ganti warna tulisan ke ${swatch}`}
+                        className={`h-5 w-5 rounded-full border transition-transform hover:scale-110 ${
+                          currentColor.toLowerCase() === swatch.toLowerCase()
+                            ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/40'
+                            : 'border-stone-300'
+                        }`}
+                        style={{ backgroundColor: swatch }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Group Font Family */}
+                {textLikeComps.length > 0 && (
+                  <label className="block space-y-1 text-[10.5px]">
+                    <span className="font-medium text-stone-500">Font Semua Teks di Group</span>
+                    <select
+                      value={currentFont}
+                      onChange={(e) => applyGroupFont(e.target.value)}
+                      className="w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs text-stone-900"
+                    >
+                      <option value="" disabled>
+                        Pilih Font...
+                      </option>
+                      {availableFonts.map((font) => (
+                        <option key={font} value={font}>
+                          {font}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {/* Group Opacity */}
+                <label className="block text-[10.5px]">
+                  <span className="flex justify-between text-stone-600">
+                    <span>Opacity Group</span>
+                    <span className="font-mono font-semibold">
+                      {Math.round(currentOpacity * 100)}%
+                    </span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0.05}
+                    max={1}
+                    step={0.05}
+                    value={currentOpacity}
+                    onChange={(e) => applyGroupOpacity(Number(e.target.value))}
+                    className="mt-1 w-full accent-[var(--accent)]"
+                  />
+                </label>
+              </div>
+            );
+          })()}
         </div>
       )}
 

@@ -291,22 +291,25 @@ export function RightPreviewSidebar() {
   };
 
   const applySwatchColor = (hex: string) => {
-    if (!selectedComp) {
+    const selectedComps = activePage.components.filter((c) => selectedIds.includes(c.id));
+    if (selectedComps.length === 0) {
       updatePageBackground({ type: 'color', color: hex });
       return;
     }
-    if (
-      selectedComp.type === 'text' ||
-      selectedComp.type === 'icon' ||
-      selectedComp.type === 'divider' ||
-      (selectedComp.type === 'shape' &&
-        (selectedComp.props.shapeKind === 'vector-asset' ||
-          selectedComp.props.shapeKind === 'iconify-svg' ||
-          selectedComp.props.shapeKind === 'decorative-graphic'))
-    ) {
-      updateSelectedStyle({ color: hex });
-    } else {
-      updateSelectedStyle({ backgroundColor: hex });
+    for (const cmp of selectedComps) {
+      if (
+        cmp.type === 'text' ||
+        cmp.type === 'icon' ||
+        cmp.type === 'divider' ||
+        (cmp.type === 'shape' &&
+          (cmp.props.shapeKind === 'vector-asset' ||
+            cmp.props.shapeKind === 'iconify-svg' ||
+            cmp.props.shapeKind === 'decorative-graphic'))
+      ) {
+        updateComponent(cmp.id, (c) => ({ ...c, style: { ...c.style, color: hex } }));
+      } else {
+        updateComponent(cmp.id, (c) => ({ ...c, style: { ...c.style, backgroundColor: hex } }));
+      }
     }
   };
 
