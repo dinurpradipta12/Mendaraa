@@ -237,12 +237,12 @@ export function PublicInvitationPage() {
         </main>
       )}
 
-      {/* Audio Element & Floating Music Control */}
+      {/* Audio Element & Floating Music Control (preloaded immediately so Cover Gate click plays instantaneously) */}
       {doc.audio.enabled && (
         <>
           <BackgroundAudioPlayer
             audio={doc.audio}
-            active={opened}
+            active
             playing={playing}
             muted={muted}
             onPlayingChange={setPlaying}
