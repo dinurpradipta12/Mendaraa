@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -15,7 +15,7 @@ import {
   Smartphone,
   Tablet,
 } from 'lucide-react';
-import type { Breakpoint, ComponentStyle, InvitationPage } from '../../core/document/schema';
+import type { Breakpoint, ComponentStyle } from '../../core/document/schema';
 import { getPageContentBounds, resolveFrame } from '../../core/document/defaults';
 import { PageRenderer } from '../../components/renderer/PageRenderer';
 import { SlidingPillGroup } from '../../components/ui/SlidingPillGroup';
@@ -31,11 +31,11 @@ const SHADOW_PRESETS: Array<{ label: string; value: string | undefined }> = [
 ];
 
 type PreviewPresetId =
-  | 'mobile-portrait'
-  | 'mobile-landscape'
+  | 'desktop'
   | 'tablet-portrait'
   | 'tablet-landscape'
-  | 'desktop';
+  | 'mobile-portrait'
+  | 'mobile-landscape';
 
 interface PreviewPreset {
   id: PreviewPresetId;
@@ -43,25 +43,23 @@ interface PreviewPreset {
   breakpoint: Breakpoint;
   frameWidth: number;
   frameHeight: number;
-  deviceKind: 'phone-portrait' | 'phone-landscape' | 'tablet-portrait' | 'tablet-landscape' | 'desktop';
+  deviceKind: 'desktop' | 'tablet-portrait' | 'tablet-landscape' | 'phone-portrait' | 'phone-landscape';
 }
 
+/**
+ * Ordered to match the project editor's top breakpoint toolbar:
+ * Desktop → Tablet (Portrait / Landscape) → Mobile (Portrait / Landscape).
+ * Each preset binds strictly to its own responsive breakpoint so edits on one
+ * screen size show up live and accurately without altering other screen previews.
+ */
 const PREVIEW_PRESETS: PreviewPreset[] = [
   {
-    id: 'mobile-portrait',
-    label: 'Mobile Portrait',
-    breakpoint: 'mobile',
-    frameWidth: 390,
-    frameHeight: 780,
-    deviceKind: 'phone-portrait',
-  },
-  {
-    id: 'mobile-landscape',
-    label: 'Mobile Landscape',
-    breakpoint: 'tablet',
-    frameWidth: 780,
-    frameHeight: 390,
-    deviceKind: 'phone-landscape',
+    id: 'desktop',
+    label: 'Desktop Monitor',
+    breakpoint: 'desktop',
+    frameWidth: 1024,
+    frameHeight: 760,
+    deviceKind: 'desktop',
   },
   {
     id: 'tablet-portrait',
@@ -74,109 +72,28 @@ const PREVIEW_PRESETS: PreviewPreset[] = [
   {
     id: 'tablet-landscape',
     label: 'Tablet Landscape',
-    breakpoint: 'desktop',
+    breakpoint: 'tablet',
     frameWidth: 1024,
     frameHeight: 768,
     deviceKind: 'tablet-landscape',
   },
   {
-    id: 'desktop',
-    label: 'Desktop Monitor',
-    breakpoint: 'desktop',
-    frameWidth: 1024,
-    frameHeight: 760,
-    deviceKind: 'desktop',
+    id: 'mobile-portrait',
+    label: 'Mobile Portrait',
+    breakpoint: 'mobile',
+    frameWidth: 390,
+    frameHeight: 844,
+    deviceKind: 'phone-portrait',
+  },
+  {
+    id: 'mobile-landscape',
+    label: 'Mobile Landscape',
+    breakpoint: 'mobile',
+    frameWidth: 844,
+    frameHeight: 390,
+    deviceKind: 'phone-landscape',
   },
 ];
-
-/**
- * Adapts the master Desktop canvas composition responsively to fill any target device screen
- * (Mobile Portrait, Mobile Landscape, Tablet Portrait, Tablet Landscape, Desktop)
- * while preserving exact relative spacing, monogram overlaps, padding, and typography proportions.
- */
-function adaptPageToDeviceScreen(
-  page: InvitationPage,
-  targetW: number,
-  targetH: number
-): InvitationPage {
-  const srcDims = page.canvas.desktop;
-  const srcW = Math.max(1, srcDims.width);
-  const srcH = Math.max(1, srcDims.height);
-  const bounds = getPageContentBounds(page);
-
-  // Scale based on the actual content bounding box (not empty side margins) so mobile/tablet stay crisp & generous
-  const padX = Math.min(48, Math.round(targetW * 0.1));
-  const padY = Math.min(64, Math.round(targetH * 0.1));
-  const uniformScale = Math.min(
-    1,
-    (targetW - padX) / Math.max(1, bounds.width),
-    (targetH - padY) / Math.max(1, bounds.height)
-  );
-  const dstCx = targetW / 2;
-  const dstCy = targetH / 2;
-
-  const adaptedComponents = page.components.map((cmp) => {
-    const src = resolveFrame(cmp.layout, 'desktop', page.canvas, bounds);
-    const isFullWidth = src.width >= srcW * 0.92;
-    const isFullHeight = src.height >= srcH * 0.92;
-
-    const elCx = src.x + src.width / 2;
-    const elCy = src.y + src.height / 2;
-
-    const w = isFullWidth ? targetW : Math.max(16, Math.round(src.width * uniformScale));
-    const h = isFullHeight ? targetH : Math.max(8, Math.round(src.height * uniformScale));
-
-    const x = isFullWidth ? 0 : Math.round(dstCx + (elCx - bounds.cx) * uniformScale - w / 2);
-    const y = isFullHeight ? 0 : Math.round(dstCy + (elCy - bounds.cy) * uniformScale - h / 2);
-
-    const adaptedFrame = {
-      ...src,
-      x,
-      y,
-      width: w,
-      height: h,
-    };
-
-    const typo = cmp.style.typography;
-    const srcFontSize = typo?.fontSize;
-    const scaledPadding = Math.round(cmp.style.padding * uniformScale);
-
-    const adaptedStyle = {
-      ...cmp.style,
-      padding: scaledPadding,
-      typography:
-        typo && srcFontSize
-          ? {
-              ...typo,
-              fontSize: Math.max(8, Math.round(srcFontSize * uniformScale)),
-              letterSpacing: Number((typo.letterSpacing * uniformScale).toFixed(2)),
-              tabletFontSize: undefined,
-              mobileFontSize: undefined,
-            }
-          : typo,
-    };
-
-    return {
-      ...cmp,
-      layout: {
-        desktop: adaptedFrame,
-        tablet: adaptedFrame,
-        mobile: adaptedFrame,
-      },
-      style: adaptedStyle,
-    };
-  });
-
-  return {
-    ...page,
-    canvas: {
-      desktop: { width: targetW, height: targetH },
-      tablet: { width: targetW, height: targetH },
-      mobile: { width: targetW, height: targetH },
-    },
-    components: adaptedComponents,
-  };
-}
 
 /**
  * Collapsible Right Live Multi-Device Preview Sidebar with icon-only switcher
@@ -197,8 +114,72 @@ export function RightPreviewSidebar() {
     applyTheme,
   } = useEditorStore();
   const [open, setOpen] = useState(true);
-  const [presetId, setPresetId] = useState<PreviewPresetId>('mobile-portrait');
+  const [presetId, setPresetId] = useState<PreviewPresetId>(() =>
+    breakpoint === 'tablet'
+      ? 'tablet-portrait'
+      : breakpoint === 'mobile'
+        ? 'mobile-portrait'
+        : 'desktop'
+  );
+  const [visiblePageIdx, setVisiblePageIdx] = useState(0);
+  const [previewToast, setPreviewToast] = useState<string | null>(null);
+  const screenScrollRef = useRef<HTMLDivElement | null>(null);
+  const isProgrammaticScrollRef = useRef(false);
   const [dockTab, setDockTab] = useState<QuickDockTab>('transform');
+
+  // Keep the right preview mockup synced when the user switches the editor's active breakpoint
+  useEffect(() => {
+    setPresetId((current) => {
+      if (breakpoint === 'desktop') return 'desktop';
+      if (breakpoint === 'tablet') {
+        return current === 'tablet-portrait' || current === 'tablet-landscape'
+          ? current
+          : 'tablet-portrait';
+      }
+      return current === 'mobile-portrait' || current === 'mobile-landscape'
+        ? current
+        : 'mobile-portrait';
+    });
+  }, [breakpoint]);
+
+  const scrollToPreviewPage = useCallback(
+    (targetIdx: number, behavior: ScrollBehavior = 'smooth') => {
+      const container = screenScrollRef.current;
+      if (!container) return;
+      const clamped = Math.max(0, Math.min((document?.pages.length ?? 1) - 1, targetIdx));
+      const targetEl = container.querySelector<HTMLElement>(
+        `[data-preview-page-index="${clamped}"]`
+      );
+      if (targetEl) {
+        isProgrammaticScrollRef.current = true;
+        setVisiblePageIdx(clamped);
+        container.scrollTo({
+          top: targetEl.offsetTop,
+          behavior,
+        });
+        window.setTimeout(() => {
+          isProgrammaticScrollRef.current = false;
+        }, 420);
+      }
+    },
+    [document?.pages.length]
+  );
+
+  // When the user selects another page in the editor, scroll the live preview to that page
+  useEffect(() => {
+    if (!document) return;
+    const idx = document.pages.findIndex((p) => p.id === activePageId);
+    if (idx >= 0) {
+      scrollToPreviewPage(idx, 'smooth');
+    }
+  }, [activePageId, document, scrollToPreviewPage]);
+
+  // Clear preview toast automatically
+  useEffect(() => {
+    if (!previewToast) return;
+    const t = window.setTimeout(() => setPreviewToast(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [previewToast]);
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem('mendaraa_right_sidebar_w'));
@@ -276,7 +257,12 @@ export function RightPreviewSidebar() {
       ? activePage.components.find((c) => c.id === selectedIds[0]) ?? null
       : null;
   const selectedFrame = selectedComp
-    ? resolveFrame(selectedComp.layout, breakpoint, activePage.canvas)
+    ? resolveFrame(
+        selectedComp.layout,
+        breakpoint,
+        activePage.canvas,
+        getPageContentBounds(activePage)
+      )
     : null;
 
   const updateSelectedStyle = (patch: Partial<ComponentStyle>) => {
@@ -321,30 +307,31 @@ export function RightPreviewSidebar() {
   const scale = Math.min(1, maxInnerWidth / preset.frameWidth, availH / preset.frameHeight);
   const viewportW = Math.max(110, Math.round(preset.frameWidth * scale));
   const viewportH = Math.max(120, Math.round(preset.frameHeight * scale));
-  const targetLogicalH = Math.round(viewportH / scale);
 
-  // Always adapt cleanly from the master Desktop layout so all 5 device mockups stay 100% consistent
-  const adaptedPage = adaptPageToDeviceScreen(
-    activePage,
-    preset.frameWidth,
-    targetLogicalH
-  );
-
-  const activeIndex = Math.max(
+  const currentPreviewIdx = Math.max(
     0,
-    document.pages.findIndex((p) => p.id === activePage.id)
+    Math.min(document.pages.length - 1, visiblePageIdx)
   );
-  const transitionClass =
-    activePage.transition !== 'none' ? `page-transition-${activePage.transition}` : '';
-  const transitionStyle = {
-    '--page-tr-dur': `${activePage.transitionDurationMs ?? 520}ms`,
-    '--page-tr-delay': `${activePage.transitionDelayMs ?? 0}ms`,
-    '--page-tr-ease': activePage.transitionEasing ?? 'cubic-bezier(0.22, 1, 0.36, 1)',
-  } as React.CSSProperties;
+  const currentPreviewPage = document.pages[currentPreviewIdx] ?? activePage;
+
+  const handleScreenScroll = () => {
+    if (isProgrammaticScrollRef.current) return;
+    const container = screenScrollRef.current;
+    if (!container) return;
+    const pageEls = container.querySelectorAll<HTMLElement>('[data-preview-page-index]');
+    const mid = container.scrollTop + container.clientHeight * 0.35;
+    let found = 0;
+    pageEls.forEach((el, idx) => {
+      if (el.offsetTop <= mid) found = idx;
+    });
+    if (found !== visiblePageIdx) {
+      setVisiblePageIdx(found);
+    }
+  };
 
   const renderScreen = (radius: number) => (
     <div
-      className="relative overflow-y-auto overflow-x-hidden"
+      className="relative overflow-hidden"
       style={{
         width: viewportW,
         height: viewportH,
@@ -356,27 +343,67 @@ export function RightPreviewSidebar() {
       }}
     >
       <div
-        key={`${activePage.id}-${activePage.transition}-${pageTransitionPlayKey}`}
-        className={transitionClass}
-        style={transitionStyle}
+        ref={screenScrollRef}
+        onScroll={handleScreenScroll}
+        className="h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain scroll-smooth"
+        style={{ scrollbarWidth: 'thin' }}
       >
-        <PageRenderer
-          page={adaptedPage}
-          theme={document.theme}
-          breakpoint="desktop"
-          mode="preview"
-          scale={scale}
-          guest={{ displayName: 'Budi Santoso', groupName: 'Family' }}
-          onNavigatePage={(idx) => {
-            const target = document.pages[idx];
-            if (target) setActivePage(target.id);
-          }}
-        />
+        <div className="flex flex-col items-stretch">
+          {document.pages.map((page, idx) => {
+            const pageCanvasDims = page.canvas[preset.breakpoint];
+            const pageScale = viewportW / Math.max(1, pageCanvasDims.width);
+            const transitionClass =
+              page.transition !== 'none' ? `page-transition-${page.transition}` : '';
+            const transitionStyle = {
+              '--page-tr-dur': `${page.transitionDurationMs ?? 520}ms`,
+              '--page-tr-delay': `${page.transitionDelayMs ?? 0}ms`,
+              '--page-tr-ease': page.transitionEasing ?? 'cubic-bezier(0.22, 1, 0.36, 1)',
+            } as React.CSSProperties;
+
+            return (
+              <div
+                key={`${page.id}-${preset.breakpoint}-${page.transition}-${pageTransitionPlayKey}`}
+                data-preview-page-index={idx}
+                className={transitionClass}
+                style={transitionStyle}
+              >
+                <PageRenderer
+                  page={page}
+                  theme={document.theme}
+                  breakpoint={preset.breakpoint}
+                  mode="preview"
+                  scale={pageScale}
+                  seamless
+                  guest={{ displayName: 'Budi Santoso', groupName: 'Family' }}
+                  onNavigatePage={(targetIdx) => {
+                    const clamped = Math.max(0, Math.min(document.pages.length - 1, targetIdx));
+                    scrollToPreviewPage(clamped, 'smooth');
+                    const target = document.pages[clamped];
+                    if (target) setActivePage(target.id);
+                  }}
+                  onSubmitRsvp={async (payload) => {
+                    setPreviewToast(
+                      `RSVP simulasi: ${payload.respondentName} (${payload.attendance})`
+                    );
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
       </div>
-      {/* Subtle glass reflection sheen */}
+
+      {/* Interactive RSVP feedback pill inside preview screen */}
+      {previewToast && (
+        <div className="pointer-events-none absolute bottom-3 left-1/2 z-30 max-w-[90%] -translate-x-1/2 truncate rounded-full bg-slate-900/90 px-2.5 py-1 text-[9.5px] font-semibold text-white shadow-md">
+          {previewToast}
+        </div>
+      )}
+
+      {/* Subtle glass reflection sheen (fixed over viewport, never blocks interaction) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute inset-0 z-10"
         style={{
           background:
             'linear-gradient(135deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0) 36%)',
@@ -436,16 +463,10 @@ export function RightPreviewSidebar() {
                 fullWidth
                 options={[
                   {
-                    value: 'mobile-portrait',
-                    label: <Smartphone className="h-4 w-4" />,
-                    ariaLabel: 'Mobile Portrait',
-                    title: 'Mobile Portrait (390 × 780)',
-                  },
-                  {
-                    value: 'mobile-landscape',
-                    label: <Smartphone className="h-4 w-4 rotate-90" />,
-                    ariaLabel: 'Mobile Landscape',
-                    title: 'Mobile Landscape (780 × 390)',
+                    value: 'desktop',
+                    label: <Monitor className="h-4 w-4" />,
+                    ariaLabel: 'Desktop Monitor',
+                    title: 'Desktop (1024 × 760)',
                   },
                   {
                     value: 'tablet-portrait',
@@ -460,10 +481,16 @@ export function RightPreviewSidebar() {
                     title: 'Tablet Landscape (1024 × 768)',
                   },
                   {
-                    value: 'desktop',
-                    label: <Monitor className="h-4 w-4" />,
-                    ariaLabel: 'Desktop Monitor',
-                    title: 'Desktop (1024 × 760)',
+                    value: 'mobile-portrait',
+                    label: <Smartphone className="h-4 w-4" />,
+                    ariaLabel: 'Mobile Portrait',
+                    title: 'Mobile Portrait (390 × 844)',
+                  },
+                  {
+                    value: 'mobile-landscape',
+                    label: <Smartphone className="h-4 w-4 rotate-90" />,
+                    ariaLabel: 'Mobile Landscape',
+                    title: 'Mobile Landscape (844 × 390)',
                   },
                 ]}
               />
@@ -669,10 +696,14 @@ export function RightPreviewSidebar() {
                 <div className="mt-1.5 flex w-full shrink-0 items-center justify-between gap-2 rounded-full bg-[var(--card-2)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)]">
                   <button
                     type="button"
-                    disabled={activeIndex <= 0}
+                    disabled={currentPreviewIdx <= 0}
                     onClick={() => {
-                      const prev = document.pages[activeIndex - 1];
-                      if (prev) setActivePage(prev.id);
+                      const prevIdx = currentPreviewIdx - 1;
+                      const prev = document.pages[prevIdx];
+                      if (prev) {
+                        scrollToPreviewPage(prevIdx, 'smooth');
+                        setActivePage(prev.id);
+                      }
                     }}
                     aria-label="Previous page"
                     className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-[var(--card)] disabled:opacity-35"
@@ -680,14 +711,18 @@ export function RightPreviewSidebar() {
                     <ChevronLeft className="h-3 w-3" />
                   </button>
                   <span className="truncate text-[10px]">
-                    {activeIndex + 1} / {document.pages.length} · {activePage.name}
+                    {currentPreviewIdx + 1} / {document.pages.length} · {currentPreviewPage.name}
                   </span>
                   <button
                     type="button"
-                    disabled={activeIndex >= document.pages.length - 1}
+                    disabled={currentPreviewIdx >= document.pages.length - 1}
                     onClick={() => {
-                      const next = document.pages[activeIndex + 1];
-                      if (next) setActivePage(next.id);
+                      const nextIdx = currentPreviewIdx + 1;
+                      const next = document.pages[nextIdx];
+                      if (next) {
+                        scrollToPreviewPage(nextIdx, 'smooth');
+                        setActivePage(next.id);
+                      }
                     }}
                     aria-label="Next page"
                     className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-[var(--card)] disabled:opacity-35"
