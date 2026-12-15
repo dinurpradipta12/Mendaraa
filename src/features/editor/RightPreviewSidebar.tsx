@@ -10,6 +10,9 @@ import {
   ChevronLeft,
   ChevronRight,
   GripHorizontal,
+  Lock,
+  LockOpen,
+  MailOpen,
   Monitor,
   RotateCcw,
   Smartphone,
@@ -122,6 +125,7 @@ export function RightPreviewSidebar() {
         : 'desktop'
   );
   const [visiblePageIdx, setVisiblePageIdx] = useState(0);
+  const [coverOpened, setCoverOpened] = useState(false);
   const [previewToast, setPreviewToast] = useState<string | null>(null);
   const screenScrollRef = useRef<HTMLDivElement | null>(null);
   const isProgrammaticScrollRef = useRef(false);
@@ -165,11 +169,19 @@ export function RightPreviewSidebar() {
     [document?.pages.length]
   );
 
-  // When the user selects another page in the editor, scroll the live preview to that page
+  // When the user selects another page in the editor, sync Cover Gate state and scroll preview
   useEffect(() => {
     if (!document) return;
     const idx = document.pages.findIndex((p) => p.id === activePageId);
-    if (idx >= 0) {
+    if (idx < 0) return;
+    const gateActive = Boolean(document.publish.coverGateEnabled && document.pages.length > 1);
+    if (gateActive && idx === 0) {
+      setCoverOpened(false);
+      setVisiblePageIdx(0);
+    } else {
+      if (gateActive && idx > 0) {
+        setCoverOpened(true);
+      }
       scrollToPreviewPage(idx, 'smooth');
     }
   }, [activePageId, document, scrollToPreviewPage]);
@@ -308,20 +320,38 @@ export function RightPreviewSidebar() {
   const viewportW = Math.max(110, Math.round(preset.frameWidth * scale));
   const viewportH = Math.max(120, Math.round(preset.frameHeight * scale));
 
-  const currentPreviewIdx = Math.max(
-    0,
-    Math.min(document.pages.length - 1, visiblePageIdx)
+  const coverPage = document.pages[0];
+  const hasCoverGate = Boolean(
+    document.publish.coverGateEnabled && coverPage && document.pages.length > 1
   );
+  const isCoverLocked = hasCoverGate && !coverOpened;
+  const coverHasButton = Boolean(
+    coverPage?.components.some((c) => !c.hidden && c.type === 'button')
+  );
+
+  const handleOpenMockupCover = () => {
+    setCoverOpened(true);
+    const secondPage = document.pages[1];
+    if (secondPage) {
+      setActivePage(secondPage.id);
+      window.setTimeout(() => scrollToPreviewPage(1, 'smooth'), 30);
+    }
+  };
+
+  const currentPreviewIdx = isCoverLocked
+    ? 0
+    : Math.max(0, Math.min(document.pages.length - 1, visiblePageIdx));
   const currentPreviewPage = document.pages[currentPreviewIdx] ?? activePage;
 
   const handleScreenScroll = () => {
-    if (isProgrammaticScrollRef.current) return;
+    if (isProgrammaticScrollRef.current || isCoverLocked) return;
     const container = screenScrollRef.current;
     if (!container) return;
     const pageEls = container.querySelectorAll<HTMLElement>('[data-preview-page-index]');
     const mid = container.scrollTop + container.clientHeight * 0.35;
     let found = 0;
-    pageEls.forEach((el, idx) => {
+    pageEls.forEach((el) => {
+      const idx = Number(el.dataset.previewPageIndex ?? 0);
       if (el.offsetTop <= mid) found = idx;
     });
     if (found !== visiblePageIdx) {
@@ -342,14 +372,55 @@ export function RightPreviewSidebar() {
             : document.theme.backgroundColor,
       }}
     >
+      {/* Custom Visual Cover Gate Overlay inside device mockup */}
+      {hasCoverGate && coverPage && (
+        <div
+          aria-hidden={coverOpened}
+          className={`absolute inset-0 z-20 overflow-hidden transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            coverOpened
+              ? 'pointer-events-none -translate-y-full opacity-0'
+              : 'translate-y-0 opacity-100'
+          }`}
+          style={{ backgroundColor: document.theme.backgroundColor }}
+        >
+          <PageRenderer
+            page={coverPage}
+            theme={document.theme}
+            breakpoint={preset.breakpoint}
+            mode="preview"
+            viewportSize={{ width: viewportW, height: viewportH }}
+            seamless
+            guest={{ displayName: 'Budi Santoso', groupName: 'Family' }}
+            onOpenCover={handleOpenMockupCover}
+            onNavigatePage={handleOpenMockupCover}
+          />
+          {!coverHasButton && !coverOpened && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-2">
+              <button
+                type="button"
+                onClick={handleOpenMockupCover}
+                className="pointer-events-auto inline-flex items-center gap-1 rounded-full px-3 py-1 text-[9px] font-semibold text-white shadow-md transition-transform hover:scale-105 active:scale-95"
+                style={{ backgroundColor: document.theme.primaryColor }}
+              >
+                <MailOpen className="h-2.5 w-2.5" />
+                <span>{document.publish.coverButtonLabel || 'Buka Undangan'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       <div
         ref={screenScrollRef}
         onScroll={handleScreenScroll}
-        className="h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain scroll-smooth"
-        style={{ scrollbarWidth: 'thin' }}
+        className={`h-full w-full overflow-x-hidden overscroll-contain scroll-smooth ${
+          isCoverLocked ? 'overflow-hidden' : 'overflow-y-auto'
+        }`}
+        style={{ scrollbarWidth: 'thin', scrollSnapType: 'y proximity' }}
       >
         <div className="flex flex-col items-stretch">
-          {document.pages.map((page, idx) => {
+          {(hasCoverGate ? document.pages.slice(1) : document.pages).map((page, idx) => {
+            const actualIdx = hasCoverGate ? idx + 1 : idx;
             const transitionClass =
               page.transition !== 'none' ? `page-transition-${page.transition}` : '';
             const transitionStyle = {
@@ -362,7 +433,7 @@ export function RightPreviewSidebar() {
             return (
               <div
                 key={`${page.id}-${preset.breakpoint}-${page.transition}-${pageTransitionPlayKey}`}
-                data-preview-page-index={idx}
+                data-preview-page-index={actualIdx}
                 className={transitionClass}
                 style={transitionStyle}
               >
@@ -376,6 +447,12 @@ export function RightPreviewSidebar() {
                   guest={{ displayName: 'Budi Santoso', groupName: 'Family' }}
                   onNavigatePage={(targetIdx) => {
                     const clamped = Math.max(0, Math.min(document.pages.length - 1, targetIdx));
+                    if (hasCoverGate && clamped === 0) {
+                      setCoverOpened(false);
+                      setVisiblePageIdx(0);
+                      setActivePage(document.pages[0].id);
+                      return;
+                    }
                     scrollToPreviewPage(clamped, 'smooth');
                     const target = document.pages[clamped];
                     if (target) setActivePage(target.id);
@@ -709,8 +786,36 @@ export function RightPreviewSidebar() {
                   >
                     <ChevronLeft className="h-3 w-3" />
                   </button>
-                  <span className="truncate text-[10px]">
-                    {currentPreviewIdx + 1} / {document.pages.length} · {currentPreviewPage.name}
+                  <span className="flex items-center gap-1.5 truncate text-[10px]">
+                    {hasCoverGate && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (coverOpened) {
+                            setCoverOpened(false);
+                            setVisiblePageIdx(0);
+                            setActivePage(document.pages[0].id);
+                          } else {
+                            handleOpenMockupCover();
+                          }
+                        }}
+                        title={
+                          coverOpened
+                            ? 'Tutup kembali Cover Gate (Page 1)'
+                            : 'Buka Cover Gate ke Page 2'
+                        }
+                        className="inline-flex items-center text-[var(--accent)] hover:opacity-80"
+                      >
+                        {coverOpened ? (
+                          <LockOpen className="h-3 w-3" />
+                        ) : (
+                          <Lock className="h-3 w-3" />
+                        )}
+                      </button>
+                    )}
+                    <span className="truncate">
+                      {currentPreviewIdx + 1} / {document.pages.length} · {currentPreviewPage.name}
+                    </span>
                   </span>
                   <button
                     type="button"

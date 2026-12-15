@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, Copy, Keyboard, Layers, Maximize2, Minus, Plus, RotateCw, Sparkles, Trash2, Upload, X } from 'lucide-react';
+import { ChevronRight, Copy, Keyboard, Layers, Lock, LockOpen, Maximize2, Minus, Plus, RotateCw, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import type { CanvasComponent, Frame } from '../../core/document/schema';
 import { getPageContentBounds, resolveFrame } from '../../core/document/defaults';
 import { parseYouTubeUrl } from '../../core/utils/youtube';
@@ -121,6 +121,7 @@ export function CanvasWorkspace() {
     addComponent,
     addMediaAsset,
     updateAudio,
+    setCoverGateEnabled,
     setSelectedIds,
     enterGroupIsolation,
     exitGroupIsolation,
@@ -1631,6 +1632,30 @@ export function CanvasWorkspace() {
                     </span>
                   </button>
                   <div className="flex items-center gap-1.5">
+                    {pgIdx === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setCoverGateEnabled(!document.publish.coverGateEnabled)}
+                        title={
+                          document.publish.coverGateEnabled
+                            ? 'Cover Gate Aktif — Page 1 terkunci hingga tombol Buka Undangan diklik (klik untuk nonaktifkan)'
+                            : 'Cover Gate Nonaktif — klik untuk jadikan Page 1 sebagai sampul pembuka terkunci'
+                        }
+                        aria-label="Toggle Cover Gate on Page 1"
+                        className={`inline-flex h-6 items-center gap-1 rounded-full px-2 text-[10px] font-semibold ring-1 transition ${
+                          document.publish.coverGateEnabled
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-[var(--accent)]/40 hover:bg-[var(--accent)] hover:text-white'
+                            : 'bg-[var(--card)] text-[var(--muted)] ring-[var(--line-2)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        {document.publish.coverGateEnabled ? (
+                          <Lock className="h-3 w-3" />
+                        ) : (
+                          <LockOpen className="h-3 w-3" />
+                        )}
+                        <span>Cover Gate</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {

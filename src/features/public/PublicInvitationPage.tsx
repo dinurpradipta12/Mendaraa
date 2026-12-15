@@ -155,66 +155,71 @@ export function PublicInvitationPage() {
   }
 
   const yt = doc.audio.sourceType === 'youtube' ? parseYouTubeUrl(doc.audio.youtubeUrl) : null;
+  const coverPage = doc.pages[0];
+  const useCustomCoverGate = Boolean(doc.publish.coverGateEnabled && coverPage);
+  const coverHasButton = Boolean(
+    coverPage?.components.some((c) => !c.hidden && c.type === 'button')
+  );
+  const contentPages =
+    useCustomCoverGate && doc.pages.length > 1 ? doc.pages.slice(1) : doc.pages;
+  const contentPageOffset = useCustomCoverGate && doc.pages.length > 1 ? 1 : 0;
 
   return (
     <div
-      className="min-h-screen"
+      className={
+        useCustomCoverGate && !opened
+          ? 'h-screen overflow-hidden'
+          : 'min-h-screen'
+      }
       style={{ backgroundColor: doc.theme.backgroundColor, color: doc.theme.textColor }}
     >
       <FontLoader document={doc} />
 
-      {/* Cover Gate: personal greeting + user-gesture trigger for browser audio compliance */}
-      {!opened ? (
+      {/* Custom Visual Cover Gate: renders Page 1 full-screen & locks scroll until "Buka Undangan" is clicked */}
+      {useCustomCoverGate && coverPage && (
         <div
-          className="flex min-h-screen flex-col items-center justify-center p-6 text-center"
+          aria-hidden={opened}
+          className={`fixed inset-0 z-40 overflow-hidden transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            opened
+              ? 'pointer-events-none -translate-y-full opacity-0'
+              : 'translate-y-0 opacity-100'
+          }`}
           style={{ backgroundColor: doc.theme.backgroundColor }}
         >
-          <div
-            className="w-full max-w-md rounded-3xl border p-10 shadow-xl"
-            style={{
-              backgroundColor: doc.theme.surfaceColor,
-              borderColor: doc.theme.secondaryColor,
-            }}
-          >
-            <div
-              className="text-xs font-semibold uppercase tracking-[0.25em]"
-              style={{ color: doc.theme.primaryColor }}
-            >
-              You Are Invited
+          <PageRenderer
+            page={coverPage}
+            theme={doc.theme}
+            breakpoint={breakpoint}
+            mode="public"
+            viewportSize={{ width: viewportWidth, height: viewportHeight }}
+            seamless
+            guest={guest}
+            onOpenCover={handleOpenInvitation}
+            onNavigatePage={handleOpenInvitation}
+            onSubmitRsvp={handleSubmitRsvp}
+          />
+          {/* Safety fallback button if Page 1 doesn't include a custom button yet */}
+          {!coverHasButton && !opened && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-10 z-50 flex justify-center px-4">
+              <button
+                type="button"
+                onClick={handleOpenInvitation}
+                className="pointer-events-auto inline-flex items-center gap-2 rounded-full px-7 py-3 text-sm font-semibold text-white shadow-xl transition-transform hover:scale-[1.03] active:scale-95"
+                style={{ backgroundColor: doc.theme.primaryColor }}
+              >
+                <MailOpen className="h-4 w-4" />
+                <span>{doc.publish.coverButtonLabel || 'Buka Undangan'}</span>
+              </button>
             </div>
-            <h1
-              className="mt-3 text-4xl font-semibold"
-              style={{ fontFamily: doc.theme.headingFont }}
-            >
-              {doc.name}
-            </h1>
-
-            {guest && (
-              <div className="mt-6 rounded-2xl p-4" style={{ backgroundColor: `${doc.theme.secondaryColor}45` }}>
-                <div className="text-xs opacity-70">{doc.publish.coverGreetingPrefix || 'Dear'}</div>
-                <div
-                  className="mt-1 text-2xl font-semibold"
-                  style={{ fontFamily: doc.theme.headingFont }}
-                >
-                  {guest.displayName}
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleOpenInvitation}
-              className="mt-8 inline-flex items-center gap-2 rounded-full px-7 py-3 text-sm font-medium text-white shadow-md transition-transform hover:scale-[1.02]"
-              style={{ backgroundColor: doc.theme.primaryColor }}
-            >
-              <MailOpen className="h-4 w-4" />
-              <span>{doc.publish.coverButtonLabel || 'Open Invitation'}</span>
-            </button>
-          </div>
+          )}
         </div>
-      ) : (
+      )}
+
+      {/* Main Invitation Pages (revealed after Cover Gate opens, or immediately if Cover Gate is off) */}
+      {(opened || !useCustomCoverGate) && (
         <main className="flex flex-col items-center">
-          {doc.pages.map((page, pageIdx) => {
+          {contentPages.map((page, idx) => {
+            const actualPageIdx = idx + contentPageOffset;
             const transClass =
               page.transition !== 'none' ? `page-transition-${page.transition}` : '';
             const transStyle = {
@@ -225,7 +230,7 @@ export function PublicInvitationPage() {
             return (
               <div
                 key={page.id}
-                id={`page-${pageIdx}`}
+                id={`page-${actualPageIdx}`}
                 className={`flex justify-center ${transClass}`}
                 style={transStyle}
               >
@@ -237,9 +242,9 @@ export function PublicInvitationPage() {
                   viewportSize={{ width: viewportWidth, height: viewportHeight }}
                   seamless
                   guest={guest}
-                  onNavigatePage={(idx) => {
+                  onNavigatePage={(targetIdx) => {
                     window.document
-                      .getElementById(`page-${idx}`)
+                      .getElementById(`page-${targetIdx}`)
                       ?.scrollIntoView({ behavior: 'smooth' });
                   }}
                   onSubmitRsvp={handleSubmitRsvp}

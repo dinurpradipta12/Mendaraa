@@ -60,6 +60,7 @@ interface ComponentRendererProps {
   animationPlayKey?: number;
   pageIndex?: number;
   onNavigatePage?: (pageIndex: number) => void;
+  onOpenCover?: () => void;
   onSubmitRsvp?: (payload: RsvpSubmissionPayload) => Promise<void>;
 }
 
@@ -629,6 +630,7 @@ export function ComponentRenderer({
   animationPlayKey = 0,
   pageIndex = 0,
   onNavigatePage,
+  onOpenCover,
   onSubmitRsvp,
 }: ComponentRendererProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -992,8 +994,18 @@ export function ComponentRenderer({
                 (href === '#rsvp' ? 'rsvp' : isSafeHttpUrl(href) ? 'url' : 'next-page')
             );
 
-            if (actionType === 'next-page') {
-              onNavigatePage?.(pageIndex + 1);
+            if (actionType === 'open-cover') {
+              if (onOpenCover) {
+                onOpenCover();
+              } else {
+                onNavigatePage?.(pageIndex + 1);
+              }
+            } else if (actionType === 'next-page') {
+              if (pageIndex === 0 && onOpenCover) {
+                onOpenCover();
+              } else {
+                onNavigatePage?.(pageIndex + 1);
+              }
             } else if (actionType === 'prev-page') {
               onNavigatePage?.(Math.max(0, pageIndex - 1));
             } else if (actionType === 'goto-page') {

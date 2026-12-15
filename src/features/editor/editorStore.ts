@@ -133,9 +133,10 @@ interface EditorState {
   triggerPageTransitionPreview: () => void;
   syncBreakpointFromDesktop: (bp: 'tablet' | 'mobile') => void;
 
-  // Theme, Media, Audio, Fonts
+  // Theme, Media, Audio, Fonts, Publish
   applyTheme: (theme: ThemeConfig, selective: boolean) => void;
   updateAudio: (patch: Partial<InvitationDocument['audio']>) => void;
+  setCoverGateEnabled: (enabled: boolean) => void;
   addMediaAsset: (asset: MediaAssetRef) => void;
   removeMediaAsset: (assetId: string) => void;
   addCustomFont: (font: CustomFontAsset) => void;
@@ -977,6 +978,20 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       document: {
         ...document,
         audio: { ...document.audio, ...patch },
+        updatedAt: new Date().toISOString(),
+      },
+      saveStatus: 'dirty',
+    });
+  },
+
+  setCoverGateEnabled: (enabled) => {
+    const { document, pushSnapshot } = get();
+    if (!document) return;
+    pushSnapshot();
+    set({
+      document: {
+        ...document,
+        publish: { ...document.publish, coverGateEnabled: enabled },
         updatedAt: new Date().toISOString(),
       },
       saveStatus: 'dirty',

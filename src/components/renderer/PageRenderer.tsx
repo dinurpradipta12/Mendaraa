@@ -26,6 +26,7 @@ interface PageRendererProps {
   viewportSize?: { width: number; height: number };
   seamless?: boolean;
   onNavigatePage?: (pageIndex: number) => void;
+  onOpenCover?: () => void;
   onSubmitRsvp?: (payload: RsvpSubmissionPayload) => Promise<void>;
 }
 
@@ -43,6 +44,7 @@ export function PageRenderer({
   viewportSize,
   seamless = false,
   onNavigatePage,
+  onOpenCover,
   onSubmitRsvp,
 }: PageRendererProps) {
   const dims = page.canvas[breakpoint];
@@ -148,6 +150,7 @@ export function PageRenderer({
                   guest={guest}
                   pageIndex={page.order}
                   onNavigatePage={onNavigatePage}
+                  onOpenCover={onOpenCover}
                   onSubmitRsvp={onSubmitRsvp}
                 />
               </div>

@@ -552,6 +552,7 @@ export function InspectorContent() {
                         onChange={(e) => updateProp('actionType', e.target.value)}
                         className="mt-0.5 w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs text-stone-900"
                       >
+                        <option value="open-cover">Buka Undangan (Open Cover Gate)</option>
                         <option value="next-page">Halaman Selanjutnya (Next Page)</option>
                         <option value="prev-page">Halaman Sebelumnya (Prev Page)</option>
                         <option value="goto-page">Ke Halaman Tertentu...</option>
@@ -560,6 +561,12 @@ export function InspectorContent() {
                         <option value="none">Tidak Ada Aksi</option>
                       </select>
                     </label>
+
+                    {actionType === 'open-cover' && (
+                      <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[10px] leading-relaxed text-amber-800">
+                        Membuka sampul depan (Cover Gate), menyalakan musik latar, dan masuk ke halaman berikutnya.
+                      </p>
+                    )}
 
                     {actionType === 'goto-page' && (
                       <label className="block text-[10px] font-medium text-stone-500">

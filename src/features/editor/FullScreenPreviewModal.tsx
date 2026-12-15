@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Lock,
+  LockOpen,
+  MailOpen,
   Monitor,
   RotateCcw,
   Smartphone,
@@ -80,12 +83,16 @@ export function FullScreenPreviewModal({
   }));
   const [guestName, setGuestName] = useState('Budi Santoso');
   const [replayKey, setReplayKey] = useState(0);
+  const [coverOpened, setCoverOpened] = useState(
+    () => !doc.publish.coverGateEnabled || doc.pages.length <= 1
+  );
 
   useEffect(() => {
     if (open) {
       setMode(initialMode);
+      setCoverOpened(!doc.publish.coverGateEnabled || doc.pages.length <= 1);
     }
-  }, [open, initialMode]);
+  }, [open, initialMode, doc.publish.coverGateEnabled, doc.pages.length]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -125,7 +132,24 @@ export function FullScreenPreviewModal({
     targetViewportH = Math.round(baseH * fitRatio);
   }
 
+  const coverPage = doc.pages[0];
+  const hasCoverGate = Boolean(doc.publish.coverGateEnabled && coverPage && doc.pages.length > 1);
+  const coverHasButton = Boolean(
+    coverPage?.components.some((c) => !c.hidden && c.type === 'button')
+  );
+  const contentPages = hasCoverGate ? doc.pages.slice(1) : doc.pages;
+  const contentPageOffset = hasCoverGate ? 1 : 0;
+
+  const handleOpenCover = () => {
+    setCoverOpened(true);
+    scrollContainerRef.current?.scrollTo({ top: 0 });
+  };
+
   const handleNavigatePage = (pageIndex: number) => {
+    if (hasCoverGate && !coverOpened) {
+      handleOpenCover();
+      return;
+    }
     const container = scrollContainerRef.current;
     if (!container) return;
     const el = container.querySelector<HTMLElement>(`[data-preview-section="${pageIndex}"]`);
@@ -242,13 +266,42 @@ export function FullScreenPreviewModal({
               />
             </label>
 
+            {hasCoverGate && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCoverOpened((v) => !v);
+                  scrollContainerRef.current?.scrollTo({ top: 0 });
+                }}
+                title={
+                  coverOpened
+                    ? 'Tutup kembali Cover Gate (Page 1)'
+                    : 'Buka Cover Gate langsung ke isi undangan'
+                }
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--panel-2)] px-3 text-xs font-semibold text-white transition-all hover:bg-[var(--panel-3)] active:scale-95"
+              >
+                {coverOpened ? (
+                  <>
+                    <LockOpen className="h-3.5 w-3.5 text-emerald-400" />
+                    <span className="hidden lg:inline">Tutup Cover</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-3.5 w-3.5 text-[var(--accent)]" />
+                    <span className="hidden lg:inline">Cover Terkunci</span>
+                  </>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
                 setReplayKey((k) => k + 1);
+                setCoverOpened(!hasCoverGate);
                 scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              title="Ulangi animasi dari atas"
+              title="Ulangi animasi & Cover Gate dari awal"
               className="inline-flex h-8 items-center gap-1 rounded-full bg-[var(--panel-2)] px-3 text-xs font-semibold text-white transition-all hover:bg-[var(--panel-3)] active:scale-95"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -277,46 +330,98 @@ export function FullScreenPreviewModal({
           }}
         >
           <div
-            ref={scrollContainerRef}
             key={`${mode}-${replayKey}`}
             className={
               isFullDesktop
-                ? 'h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain scroll-smooth'
-                : 'overflow-y-auto overflow-x-hidden overscroll-contain scroll-smooth rounded-[28px] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.65)] ring-1 ring-white/15'
+                ? 'relative h-full w-full overflow-hidden'
+                : 'relative overflow-hidden rounded-[28px] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.65)] ring-1 ring-white/15'
             }
             style={{
               width: targetViewportW,
               height: targetViewportH,
               backgroundColor: doc.theme.backgroundColor,
-              scrollSnapType: 'y proximity',
             }}
           >
-            {doc.pages.map((page, idx) => (
+            {/* Custom Visual Cover Gate Overlay (locks scroll until "Buka Undangan" is clicked) */}
+            {hasCoverGate && coverPage && (
               <div
-                key={page.id}
-                data-preview-section={idx}
-                className="shrink-0"
-                style={{
-                  width: targetViewportW,
-                  height: targetViewportH,
-                  scrollSnapAlign: 'start',
-                }}
+                aria-hidden={coverOpened}
+                className={`absolute inset-0 z-30 overflow-hidden transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                  coverOpened
+                    ? 'pointer-events-none -translate-y-full opacity-0'
+                    : 'translate-y-0 opacity-100'
+                }`}
+                style={{ backgroundColor: doc.theme.backgroundColor }}
               >
                 <PageRenderer
-                  page={page}
+                  page={coverPage}
                   theme={doc.theme}
                   breakpoint={cfg.breakpoint}
                   mode="preview"
                   viewportSize={{ width: targetViewportW, height: targetViewportH }}
                   seamless
-                  onNavigatePage={handleNavigatePage}
+                  onOpenCover={handleOpenCover}
+                  onNavigatePage={handleOpenCover}
                   guest={{
                     displayName: guestName.trim() || 'Budi Santoso',
                     groupName: 'Family',
                   }}
                 />
+                {!coverHasButton && !coverOpened && (
+                  <div className="pointer-events-none absolute inset-x-0 bottom-8 z-40 flex justify-center px-4">
+                    <button
+                      type="button"
+                      onClick={handleOpenCover}
+                      className="pointer-events-auto inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-xs font-semibold text-white shadow-xl transition-transform hover:scale-[1.03] active:scale-95"
+                      style={{ backgroundColor: doc.theme.primaryColor }}
+                    >
+                      <MailOpen className="h-3.5 w-3.5" />
+                      <span>{doc.publish.coverButtonLabel || 'Buka Undangan'}</span>
+                    </button>
+                  </div>
+                )}
               </div>
-            ))}
+            )}
+
+            {/* Scrollable Invitation Content Pages */}
+            <div
+              ref={scrollContainerRef}
+              className={`h-full w-full overflow-x-hidden overscroll-contain scroll-smooth ${
+                hasCoverGate && !coverOpened ? 'overflow-hidden' : 'overflow-y-auto'
+              }`}
+              style={{ scrollSnapType: 'y proximity' }}
+            >
+              {(coverOpened || !hasCoverGate) &&
+                contentPages.map((page, idx) => {
+                  const actualIdx = idx + contentPageOffset;
+                  return (
+                    <div
+                      key={page.id}
+                      data-preview-section={actualIdx}
+                      className="shrink-0"
+                      style={{
+                        width: targetViewportW,
+                        height: targetViewportH,
+                        scrollSnapAlign: 'start',
+                      }}
+                    >
+                      <PageRenderer
+                        page={page}
+                        theme={doc.theme}
+                        breakpoint={cfg.breakpoint}
+                        mode="preview"
+                        viewportSize={{ width: targetViewportW, height: targetViewportH }}
+                        seamless
+                        onNavigatePage={handleNavigatePage}
+                        guest={{
+                          displayName: guestName.trim() || 'Budi Santoso',
+                          groupName: 'Family',
+                        }}
+                      />
+                    </div>
+                  );
+                })}
+            </div>
           </div>
         </div>
       </div>
