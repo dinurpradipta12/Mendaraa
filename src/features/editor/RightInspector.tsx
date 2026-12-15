@@ -12,6 +12,104 @@ import { getPageContentBounds, GOOGLE_FONT_CATALOG, resolveFrame } from '../../c
 import { ANIMATION_PRESET_LABELS } from '../../core/animation/engine';
 import { useEditorStore } from './editorStore';
 
+type FadeMaskDirection = 'to top' | 'to bottom' | 'to right' | 'to left' | 'edges' | 'vignette';
+
+function hexToRgbTriplet(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '').trim();
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const n = Number.parseInt(full, 16);
+  if (Number.isNaN(n)) return [0, 0, 0];
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function rgbTripletToHex(r: number, g: number, b: number): string {
+  return (
+    '#' +
+    [r, g, b]
+      .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+function buildFadeMaskGradient(opts: {
+  hex: string;
+  opacity: number;
+  spread: number;
+  direction: FadeMaskDirection;
+}): string {
+  const [r, g, b] = hexToRgbTriplet(opts.hex);
+  const a = Number(Math.max(0.05, Math.min(1, opts.opacity)).toFixed(2));
+  const sp = Math.max(20, Math.min(100, Math.round(opts.spread)));
+  const solid = `rgba(${r}, ${g}, ${b}, ${a})`;
+  const clear = `rgba(${r}, ${g}, ${b}, 0)`;
+
+  if (opts.direction === 'vignette') {
+    const innerStop = Math.max(5, 100 - sp);
+    return `radial-gradient(circle, ${clear} ${innerStop}%, ${solid} 100%)`;
+  }
+  if (opts.direction === 'edges') {
+    const edgeStop = Math.max(10, Math.min(48, Math.round(sp / 2)));
+    return `linear-gradient(to bottom, ${solid} 0%, ${clear} ${edgeStop}%, ${clear} ${100 - edgeStop}%, ${solid} 100%)`;
+  }
+  return `linear-gradient(${opts.direction}, ${solid} 0%, ${clear} ${sp}%)`;
+}
+
+function isFadeMaskGradient(grad?: string): boolean {
+  if (!grad) return false;
+  return /rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*0(?:\.0+)?\s*\)/.test(grad);
+}
+
+function parseFadeMaskGradient(grad?: string): {
+  hex: string;
+  opacity: number;
+  spread: number;
+  direction: FadeMaskDirection;
+} {
+  const fallback = {
+    hex: '#000000',
+    opacity: 0.85,
+    spread: 85,
+    direction: 'to top' as FadeMaskDirection,
+  };
+  if (!grad) return fallback;
+
+  const rgbaMatches = [
+    ...grad.matchAll(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/g),
+  ];
+  const nonZero = rgbaMatches.find((m) => Number(m[4]) > 0) ?? rgbaMatches[0];
+  const hex = nonZero
+    ? rgbTripletToHex(Number(nonZero[1]), Number(nonZero[2]), Number(nonZero[3]))
+    : fallback.hex;
+  const opacity = nonZero && Number(nonZero[4]) > 0 ? Number(nonZero[4]) : fallback.opacity;
+
+  let direction: FadeMaskDirection = 'to top';
+  let spread = 85;
+  if (grad.startsWith('radial-gradient')) {
+    direction = 'vignette';
+    const pct = grad.match(/(\d+)%/);
+    if (pct) spread = Math.max(20, Math.min(100, 100 - Number(pct[1])));
+  } else if (rgbaMatches.length >= 4) {
+    direction = 'edges';
+    const pcts = [...grad.matchAll(/(\d+)%/g)].map((m) => Number(m[1]));
+    if (pcts[1]) spread = Math.max(20, Math.min(100, pcts[1] * 2));
+  } else {
+    if (grad.includes('to bottom')) direction = 'to bottom';
+    else if (grad.includes('to right')) direction = 'to right';
+    else if (grad.includes('to left')) direction = 'to left';
+    else direction = 'to top';
+    const pcts = [...grad.matchAll(/(\d+)%/g)].map((m) => Number(m[1]));
+    if (pcts.length >= 2) spread = Math.max(20, Math.min(100, pcts[pcts.length - 1]));
+  }
+
+  return { hex, opacity, spread, direction };
+}
+
 export function InspectorContent() {
   const {
     document,
@@ -845,119 +943,309 @@ export function InspectorContent() {
                 Fill & Color
               </div>
 
-              {/* Fill Mode: Solid / Gradient / None */}
-              <div className="grid grid-cols-3 gap-1 rounded-lg bg-stone-100 p-0.5 text-[10.5px] font-semibold">
-                {(
-                  [
-                    {
-                      id: 'solid',
-                      label: 'Solid',
-                      active: !s.backgroundGradient && s.backgroundColor !== 'transparent',
-                      onClick: () =>
-                        updateStyle({
-                          backgroundGradient: undefined,
-                          backgroundColor:
-                            s.backgroundColor && s.backgroundColor !== 'transparent'
-                              ? s.backgroundColor
-                              : document.theme.secondaryColor,
-                        }),
-                    },
-                    {
-                      id: 'gradient',
-                      label: 'Gradient',
-                      active: Boolean(s.backgroundGradient),
-                      onClick: () =>
-                        updateStyle({
-                          backgroundGradient:
-                            s.backgroundGradient ||
-                            'linear-gradient(135deg, #f2662a 0%, #f5b895 100%)',
-                        }),
-                    },
-                    {
-                      id: 'none',
-                      label: 'No Fill',
-                      active: !s.backgroundGradient && s.backgroundColor === 'transparent',
-                      onClick: () =>
-                        updateStyle({
-                          backgroundGradient: undefined,
-                          backgroundColor: 'transparent',
-                        }),
-                    },
-                  ] as const
-                ).map((mode) => (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    onClick={mode.onClick}
-                    className={`rounded-md py-1 transition-colors ${
-                      mode.active
-                        ? 'bg-white text-stone-900 shadow-xs'
-                        : 'text-stone-500 hover:text-stone-800'
-                    }`}
-                  >
-                    {mode.label}
-                  </button>
-                ))}
-              </div>
+              {/* Fill Mode: Solid / Gradient / Fade Mask / No Fill */}
+              {(() => {
+                const isMask = isFadeMaskGradient(s.backgroundGradient);
+                const isGrad = Boolean(s.backgroundGradient) && !isMask;
+                const isNone = !s.backgroundGradient && s.backgroundColor === 'transparent';
+                const isSolid = !s.backgroundGradient && !isNone;
+                const maskState = parseFadeMaskGradient(s.backgroundGradient);
 
-              {s.backgroundGradient ? (
-                <div className="grid grid-cols-3 gap-1.5">
-                  {[
-                    'linear-gradient(135deg, #f2662a 0%, #f5b895 100%)',
-                    'linear-gradient(135deg, #faf7f2 0%, #d8c8b0 100%)',
-                    'linear-gradient(135deg, #171f31 0%, #3a4f7a 100%)',
-                    'linear-gradient(135deg, #dce5dc 0%, #9ab59e 100%)',
-                    'linear-gradient(135deg, #f3d7cc 0%, #c98878 100%)',
-                    'linear-gradient(135deg, #e5d4b3 0%, #b08b4f 100%)',
-                  ].map((grad) => (
-                    <button
-                      key={grad}
-                      type="button"
-                      onClick={() => updateStyle({ backgroundGradient: grad })}
-                      className={`h-7 rounded-lg border transition-transform hover:scale-105 ${
-                        s.backgroundGradient === grad
-                          ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30'
-                          : 'border-stone-200'
-                      }`}
-                      style={{ backgroundImage: grad }}
-                      title="Apply gradient fill"
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  {selected.type !== 'shape' && (
-                    <label className="flex items-center justify-between rounded-lg border border-stone-200 px-2 py-1">
-                      <span className="text-[11px]">Text</span>
-                      <input
-                        type="color"
-                        value={s.color ?? document.theme.textColor}
-                        onChange={(e) => updateStyle({ color: e.target.value })}
-                        className="h-5 w-6 cursor-pointer border-0"
-                      />
-                    </label>
-                  )}
-                  <label
-                    className={`flex items-center justify-between rounded-lg border border-stone-200 px-2 py-1 ${
-                      selected.type === 'shape' ? 'col-span-2' : ''
-                    }`}
-                  >
-                    <span className="text-[11px]">Fill Color</span>
-                    <input
-                      type="color"
-                      value={
-                        s.backgroundColor && s.backgroundColor !== 'transparent'
-                          ? s.backgroundColor
-                          : '#ffffff'
-                      }
-                      onChange={(e) =>
-                        updateStyle({ backgroundColor: e.target.value, backgroundGradient: undefined })
-                      }
-                      className="h-5 w-6 cursor-pointer border-0"
-                    />
-                  </label>
-                </div>
-              )}
+                return (
+                  <>
+                    <div className="grid grid-cols-4 gap-1 rounded-lg bg-stone-100 p-0.5 text-[10px] font-semibold">
+                      {(
+                        [
+                          {
+                            id: 'solid',
+                            label: 'Solid',
+                            active: isSolid,
+                            onClick: () =>
+                              updateStyle({
+                                backgroundGradient: undefined,
+                                backgroundColor:
+                                  s.backgroundColor && s.backgroundColor !== 'transparent'
+                                    ? s.backgroundColor
+                                    : document.theme.secondaryColor,
+                              }),
+                          },
+                          {
+                            id: 'gradient',
+                            label: 'Gradient',
+                            active: isGrad,
+                            onClick: () =>
+                              updateStyle({
+                                backgroundGradient: isGrad
+                                  ? s.backgroundGradient
+                                  : 'linear-gradient(135deg, #f2662a 0%, #f5b895 100%)',
+                              }),
+                          },
+                          {
+                            id: 'mask',
+                            label: 'Fade Mask',
+                            active: isMask,
+                            onClick: () =>
+                              updateStyle({
+                                backgroundColor: 'transparent',
+                                backgroundGradient: isMask
+                                  ? s.backgroundGradient
+                                  : buildFadeMaskGradient({
+                                      hex: '#000000',
+                                      opacity: 0.85,
+                                      spread: 85,
+                                      direction: 'to top',
+                                    }),
+                              }),
+                          },
+                          {
+                            id: 'none',
+                            label: 'No Fill',
+                            active: isNone,
+                            onClick: () =>
+                              updateStyle({
+                                backgroundGradient: undefined,
+                                backgroundColor: 'transparent',
+                              }),
+                          },
+                        ] as const
+                      ).map((mode) => (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={mode.onClick}
+                          className={`rounded-md py-1 transition-colors ${
+                            mode.active
+                              ? 'bg-white text-stone-900 shadow-xs'
+                              : 'text-stone-500 hover:text-stone-800'
+                          }`}
+                        >
+                          {mode.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {isMask ? (
+                      <div className="space-y-2.5 rounded-xl border border-stone-200 bg-stone-50/70 p-2.5">
+                        {/* Live Checkerboard Preview */}
+                        <div
+                          className="relative h-10 w-full overflow-hidden rounded-lg border border-stone-200"
+                          style={{
+                            backgroundImage:
+                              'linear-gradient(45deg, #e5e7eb 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%)',
+                            backgroundSize: '10px 10px',
+                            backgroundPosition: '0 0, 0 5px, 5px -5px, -5px 0px',
+                          }}
+                        >
+                          <div
+                            className="h-full w-full"
+                            style={{ backgroundImage: s.backgroundGradient }}
+                          />
+                        </div>
+
+                        {/* Mask Color + Quick Swatches */}
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="flex items-center gap-1.5 text-[10.5px] font-medium text-stone-600">
+                            <input
+                              type="color"
+                              value={maskState.hex}
+                              onChange={(e) =>
+                                updateStyle({
+                                  backgroundColor: 'transparent',
+                                  backgroundGradient: buildFadeMaskGradient({
+                                    ...maskState,
+                                    hex: e.target.value,
+                                  }),
+                                })
+                              }
+                              className="h-5 w-6 cursor-pointer rounded border-0"
+                            />
+                            <span>Warna Mask</span>
+                          </label>
+                          <div className="flex items-center gap-1">
+                            {[
+                              '#000000',
+                              '#ffffff',
+                              document.theme.backgroundColor,
+                              document.theme.primaryColor,
+                              '#171f31',
+                            ].map((swatch, idx) => (
+                              <button
+                                key={`${swatch}-${idx}`}
+                                type="button"
+                                onClick={() =>
+                                  updateStyle({
+                                    backgroundColor: 'transparent',
+                                    backgroundGradient: buildFadeMaskGradient({
+                                      ...maskState,
+                                      hex: swatch,
+                                    }),
+                                  })
+                                }
+                                title={`Warna ${swatch}`}
+                                className={`h-4 w-4 rounded-full border transition-transform hover:scale-110 ${
+                                  maskState.hex.toLowerCase() === swatch.toLowerCase()
+                                    ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/40'
+                                    : 'border-stone-300'
+                                }`}
+                                style={{ backgroundColor: swatch }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Direction Buttons */}
+                        <div className="space-y-1">
+                          <div className="text-[10px] font-medium text-stone-500">Arah Transparan</div>
+                          <div className="grid grid-cols-3 gap-1">
+                            {(
+                              [
+                                { id: 'to top', label: 'Bawah ↑' },
+                                { id: 'to bottom', label: 'Atas ↓' },
+                                { id: 'to right', label: 'Kiri →' },
+                                { id: 'to left', label: 'Kanan ←' },
+                                { id: 'edges', label: 'Atas & Bawah' },
+                                { id: 'vignette', label: 'Vignette' },
+                              ] as Array<{ id: FadeMaskDirection; label: string }>
+                            ).map((dir) => (
+                              <button
+                                key={dir.id}
+                                type="button"
+                                onClick={() =>
+                                  updateStyle({
+                                    backgroundColor: 'transparent',
+                                    backgroundGradient: buildFadeMaskGradient({
+                                      ...maskState,
+                                      direction: dir.id,
+                                    }),
+                                  })
+                                }
+                                className={`rounded-lg border py-1 text-[10px] font-semibold transition ${
+                                  maskState.direction === dir.id
+                                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                                    : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50'
+                                }`}
+                              >
+                                {dir.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Opacity & Spread Sliders */}
+                        <label className="block text-[10.5px]">
+                          <span className="flex justify-between text-stone-600">
+                            <span>Kepekatan Warna</span>
+                            <span className="font-mono font-semibold">
+                              {Math.round(maskState.opacity * 100)}%
+                            </span>
+                          </span>
+                          <input
+                            type="range"
+                            min={0.15}
+                            max={1}
+                            step={0.05}
+                            value={maskState.opacity}
+                            onChange={(e) =>
+                              updateStyle({
+                                backgroundColor: 'transparent',
+                                backgroundGradient: buildFadeMaskGradient({
+                                  ...maskState,
+                                  opacity: Number(e.target.value),
+                                }),
+                              })
+                            }
+                            className="mt-0.5 w-full accent-[var(--accent)]"
+                          />
+                        </label>
+
+                        <label className="block text-[10.5px]">
+                          <span className="flex justify-between text-stone-600">
+                            <span>Jangkauan Pudar</span>
+                            <span className="font-mono font-semibold">{maskState.spread}%</span>
+                          </span>
+                          <input
+                            type="range"
+                            min={25}
+                            max={100}
+                            step={5}
+                            value={maskState.spread}
+                            onChange={(e) =>
+                              updateStyle({
+                                backgroundColor: 'transparent',
+                                backgroundGradient: buildFadeMaskGradient({
+                                  ...maskState,
+                                  spread: Number(e.target.value),
+                                }),
+                              })
+                            }
+                            className="mt-0.5 w-full accent-[var(--accent)]"
+                          />
+                        </label>
+                      </div>
+                    ) : isGrad ? (
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[
+                          'linear-gradient(135deg, #f2662a 0%, #f5b895 100%)',
+                          'linear-gradient(135deg, #faf7f2 0%, #d8c8b0 100%)',
+                          'linear-gradient(135deg, #171f31 0%, #3a4f7a 100%)',
+                          'linear-gradient(135deg, #dce5dc 0%, #9ab59e 100%)',
+                          'linear-gradient(135deg, #f3d7cc 0%, #c98878 100%)',
+                          'linear-gradient(135deg, #e5d4b3 0%, #b08b4f 100%)',
+                        ].map((grad) => (
+                          <button
+                            key={grad}
+                            type="button"
+                            onClick={() => updateStyle({ backgroundGradient: grad })}
+                            className={`h-7 rounded-lg border transition-transform hover:scale-105 ${
+                              s.backgroundGradient === grad
+                                ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30'
+                                : 'border-stone-200'
+                            }`}
+                            style={{ backgroundImage: grad }}
+                            title="Apply gradient fill"
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2">
+                        {selected.type !== 'shape' && (
+                          <label className="flex items-center justify-between rounded-lg border border-stone-200 px-2 py-1">
+                            <span className="text-[11px]">Text</span>
+                            <input
+                              type="color"
+                              value={s.color ?? document.theme.textColor}
+                              onChange={(e) => updateStyle({ color: e.target.value })}
+                              className="h-5 w-6 cursor-pointer border-0"
+                            />
+                          </label>
+                        )}
+                        <label
+                          className={`flex items-center justify-between rounded-lg border border-stone-200 px-2 py-1 ${
+                            selected.type === 'shape' ? 'col-span-2' : ''
+                          }`}
+                        >
+                          <span className="text-[11px]">Fill Color</span>
+                          <input
+                            type="color"
+                            value={
+                              s.backgroundColor && s.backgroundColor !== 'transparent'
+                                ? s.backgroundColor
+                                : '#ffffff'
+                            }
+                            onChange={(e) =>
+                              updateStyle({
+                                backgroundColor: e.target.value,
+                                backgroundGradient: undefined,
+                              })
+                            }
+                            className="h-5 w-6 cursor-pointer border-0"
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
 
               {/* Stroke Controls */}
               <div className="space-y-2 border-t border-stone-100 pt-3">

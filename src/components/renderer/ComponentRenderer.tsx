@@ -936,14 +936,26 @@ export function ComponentRenderer({
               className="h-full w-full overflow-visible"
               style={{ filter: filters.length > 0 ? filters.join(' ') : undefined }}
             >
-              {gradColors && gradColors.length >= 2 && (
-                <defs>
-                  <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor={gradColors[0]} />
-                    <stop offset="100%" stopColor={gradColors[gradColors.length - 1]} />
-                  </linearGradient>
-                </defs>
-              )}
+              {gradColors && gradColors.length >= 2 && (() => {
+                const bg = s.backgroundGradient ?? '';
+                const coords = bg.includes('to top')
+                  ? { x1: '0%', y1: '100%', x2: '0%', y2: '0%' }
+                  : bg.includes('to bottom')
+                    ? { x1: '0%', y1: '0%', x2: '0%', y2: '100%' }
+                    : bg.includes('to right')
+                      ? { x1: '0%', y1: '0%', x2: '100%', y2: '0%' }
+                      : bg.includes('to left')
+                        ? { x1: '100%', y1: '0%', x2: '0%', y2: '0%' }
+                        : { x1: '0%', y1: '0%', x2: '100%', y2: '100%' };
+                return (
+                  <defs>
+                    <linearGradient id={gradId} {...coords}>
+                      <stop offset="0%" stopColor={gradColors[0]} />
+                      <stop offset="100%" stopColor={gradColors[gradColors.length - 1]} />
+                    </linearGradient>
+                  </defs>
+                );
+              })()}
               <path
                 d={svgPaths[shapeKind]}
                 fill={fillVal}
