@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, Keyboard, Layers, Maximize2, Minus, Plus, RotateCw, Upload, X } from 'lucide-react';
+import { ChevronRight, Copy, Keyboard, Layers, Maximize2, Minus, Plus, RotateCw, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import type { CanvasComponent, Frame } from '../../core/document/schema';
 import { getPageContentBounds, resolveFrame } from '../../core/document/defaults';
 import { parseYouTubeUrl } from '../../core/utils/youtube';
@@ -9,6 +9,7 @@ import { useAuthStore } from '../../services/authStore';
 import { ComponentRenderer } from '../../components/renderer/ComponentRenderer';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { useEditorStore } from './editorStore';
+import { PageTransitionModal } from './PageTransitionModal';
 import {
   classifyMediaFile,
   computeFittedMediaBox,
@@ -116,6 +117,7 @@ export function CanvasWorkspace() {
     setActivePage,
     addPage,
     duplicatePage,
+    deletePage,
     addComponent,
     addMediaAsset,
     updateAudio,
@@ -151,6 +153,7 @@ export function CanvasWorkspace() {
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; cmpId: string } | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [transitionModalPageId, setTransitionModalPageId] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [intakeToast, setIntakeToast] = useState<{ message: string; tone: 'ok' | 'error' } | null>(null);
   const dragDepthRef = useRef(0);
@@ -1627,13 +1630,45 @@ export function CanvasWorkspace() {
                       {pgDims.width} × {pgDims.height}
                     </span>
                   </button>
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActivePage(pg.id);
+                        setTransitionModalPageId(pg.id);
+                      }}
+                      title={`Page Transition (${pg.transition})`}
+                      aria-label={`Edit transition for ${pg.name}`}
+                      className={`flex h-6 w-6 items-center justify-center rounded-full ring-1 transition ${
+                        pg.transition !== 'none'
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-[var(--accent)]/40 hover:bg-[var(--accent)] hover:text-white'
+                          : 'bg-[var(--card)] text-[var(--muted)] ring-[var(--line-2)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => duplicatePage(pg.id)}
-                      className="rounded-full bg-[var(--card)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--muted)] ring-1 ring-[var(--line-2)] hover:text-[var(--ink)]"
+                      title="Duplicate page"
+                      aria-label={`Duplicate ${pg.name}`}
+                      className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--card)] text-[var(--muted)] ring-1 ring-[var(--line-2)] transition hover:text-[var(--ink)]"
                     >
-                      Duplicate
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={document.pages.length <= 1}
+                      onClick={() => deletePage(pg.id)}
+                      title={
+                        document.pages.length <= 1
+                          ? 'Minimal harus ada 1 halaman'
+                          : 'Delete page'
+                      }
+                      aria-label={`Delete ${pg.name}`}
+                      className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--card)] text-[var(--muted)] ring-1 ring-[var(--line-2)] transition hover:bg-rose-50 hover:text-rose-600 hover:ring-rose-200 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-[var(--card)] disabled:hover:text-[var(--muted)] disabled:hover:ring-[var(--line-2)]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
@@ -2282,6 +2317,12 @@ export function CanvasWorkspace() {
           ))}
         </div>
       </ModalDialog>
+
+      {/* Page Transition Editor Modal */}
+      <PageTransitionModal
+        pageId={transitionModalPageId}
+        onClose={() => setTransitionModalPageId(null)}
+      />
     </div>
   );
 }
