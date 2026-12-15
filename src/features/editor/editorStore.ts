@@ -362,31 +362,36 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const { document, activePageId, breakpoint, pushSnapshot } = get();
     if (!document) return;
     if (recordHistory) pushSnapshot();
-    const nextDoc = mutateActivePage(document, activePageId, (p) => ({
-      ...p,
-      components: p.components.map((c) => {
-        if (c.id !== id) return c;
-        if (breakpoint === 'desktop') {
+    const nextDoc = mutateActivePage(document, activePageId, (p) => {
+      const contentBounds = getPageContentBounds(p);
+      return {
+        ...p,
+        components: p.components.map((c) => {
+          if (c.id !== id) return c;
+          if (breakpoint === 'desktop') {
+            return {
+              ...c,
+              layout: {
+                ...c.layout,
+                desktop: { ...c.layout.desktop, ...patch },
+              },
+            };
+          }
+          // Materialize the full resolved frame on first Tablet/Mobile edit so Desktop changes never disturb it
+          const resolved = resolveFrame(c.layout, breakpoint, p.canvas, contentBounds);
           return {
             ...c,
             layout: {
               ...c.layout,
-              desktop: { ...c.layout.desktop, ...patch },
+              [breakpoint]: {
+                ...resolved,
+                ...patch,
+              },
             },
           };
-        }
-        return {
-          ...c,
-          layout: {
-            ...c.layout,
-            [breakpoint]: {
-              ...(c.layout[breakpoint] ?? {}),
-              ...patch,
-            },
-          },
-        };
-      }),
-    }));
+        }),
+      };
+    });
     set({ document: nextDoc, saveStatus: 'dirty' });
   },
 
@@ -623,9 +628,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         if (breakpoint === 'desktop') {
           return { ...c, layout: { ...c.layout, desktop: { ...c.layout.desktop, ...patch } } };
         }
+        const resolved = resolveFrame(c.layout, breakpoint, p.canvas, contentBounds);
         return {
           ...c,
-          layout: { ...c.layout, [breakpoint]: { ...(c.layout[breakpoint] ?? {}), ...patch } },
+          layout: { ...c.layout, [breakpoint]: { ...resolved, ...patch } },
         };
       }),
     }));
@@ -639,9 +645,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (!page) return;
     pushSnapshot();
 
+    const contentBounds = getPageContentBounds(page);
     const items = page.components
       .filter((c) => selectedIds.includes(c.id) && !c.locked)
-      .map((c) => ({ id: c.id, frame: resolveFrame(c.layout, breakpoint) }))
+      .map((c) => ({ id: c.id, frame: resolveFrame(c.layout, breakpoint, page.canvas, contentBounds) }))
       .sort((a, b) => (axis === 'horizontal' ? a.frame.x - b.frame.x : a.frame.y - b.frame.y));
 
     if (items.length < 3) return;
@@ -677,9 +684,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         if (breakpoint === 'desktop') {
           return { ...c, layout: { ...c.layout, desktop: { ...c.layout.desktop, ...patch } } };
         }
+        const resolved = resolveFrame(c.layout, breakpoint, p.canvas, contentBounds);
         return {
           ...c,
-          layout: { ...c.layout, [breakpoint]: { ...(c.layout[breakpoint] ?? {}), ...patch } },
+          layout: { ...c.layout, [breakpoint]: { ...resolved, ...patch } },
         };
       }),
     }));

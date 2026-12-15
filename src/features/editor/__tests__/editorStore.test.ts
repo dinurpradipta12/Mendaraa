@@ -135,4 +135,37 @@ describe('Visual Editor Store', () => {
     useEditorStore.getState().ungroupSelected();
     expect(useEditorStore.getState().isolatedGroupId).toBeNull();
   });
+
+  it('keeps Mobile, Tablet, and Desktop layouts strictly independent once edited', () => {
+    const cmp = useEditorStore.getState().addComponent('text')!;
+    useEditorStore.getState().updateComponentFrame(cmp.id, { x: 200, y: 120, width: 400, height: 80 }, false);
+
+    // Customize on Mobile
+    useEditorStore.getState().setBreakpoint('mobile');
+    useEditorStore.getState().updateComponentFrame(cmp.id, { x: 20, y: 300 }, true);
+    const mobileBefore = useEditorStore.getState().document!.pages[0].components[0].layout.mobile!;
+    expect(mobileBefore.x).toBe(20);
+    expect(mobileBefore.y).toBe(300);
+    expect(mobileBefore.width).toBeGreaterThan(0);
+    expect(mobileBefore.height).toBeGreaterThan(0);
+
+    // Customize on Tablet
+    useEditorStore.getState().setBreakpoint('tablet');
+    useEditorStore.getState().updateComponentFrame(cmp.id, { x: 80, y: 200, width: 500 }, true);
+
+    // Now move & resize on Desktop — neither Mobile nor Tablet should be disturbed!
+    useEditorStore.getState().setBreakpoint('desktop');
+    useEditorStore.getState().updateComponentFrame(cmp.id, { x: 50, y: 50, width: 800, height: 140 }, true);
+
+    const page = useEditorStore.getState().document!.pages[0];
+    const finalCmp = page.components[0];
+    expect(resolveFrame(finalCmp.layout, 'desktop', page.canvas)).toMatchObject({ x: 50, y: 50, width: 800, height: 140 });
+    expect(resolveFrame(finalCmp.layout, 'tablet', page.canvas)).toMatchObject({ x: 80, y: 200, width: 500 });
+    expect(resolveFrame(finalCmp.layout, 'mobile', page.canvas)).toMatchObject({
+      x: 20,
+      y: 300,
+      width: mobileBefore.width,
+      height: mobileBefore.height,
+    });
+  });
 });

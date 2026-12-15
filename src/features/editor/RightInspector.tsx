@@ -8,7 +8,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { GOOGLE_FONT_CATALOG, resolveFrame } from '../../core/document/defaults';
+import { getPageContentBounds, GOOGLE_FONT_CATALOG, resolveFrame } from '../../core/document/defaults';
 import { ANIMATION_PRESET_LABELS } from '../../core/animation/engine';
 import { useEditorStore } from './editorStore';
 
@@ -185,7 +185,10 @@ export function InspectorContent() {
       )}
 
       {selected && (() => {
-        const frame = resolveFrame(selected.layout, breakpoint);
+        const contentBounds = getPageContentBounds(page);
+        const frame = resolveFrame(selected.layout, breakpoint, page.canvas, contentBounds);
+        const hasBreakpointOverride =
+          breakpoint !== 'desktop' && Boolean(selected.layout[breakpoint]);
         const s = selected.style;
         const p = selected.props;
 
@@ -233,9 +236,42 @@ export function InspectorContent() {
                   {selected.type}
                 </span>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] font-semibold uppercase text-[var(--accent-text)]">
-                    {breakpoint}
+                  <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[9.5px] font-semibold uppercase text-[var(--accent-text)]">
+                    {breakpoint === 'desktop'
+                      ? 'Desktop'
+                      : hasBreakpointOverride
+                        ? `${breakpoint} · Custom`
+                        : `${breakpoint} · Auto`}
                   </span>
+                  {hasBreakpointOverride && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateComponent(selected.id, (c) => ({
+                          ...c,
+                          layout: {
+                            ...c.layout,
+                            [breakpoint]: undefined,
+                          },
+                          style: c.style.typography
+                            ? {
+                                ...c.style,
+                                typography: {
+                                  ...c.style.typography,
+                                  ...(breakpoint === 'mobile'
+                                    ? { mobileFontSize: undefined }
+                                    : { tabletFontSize: undefined }),
+                                },
+                              }
+                            : c.style,
+                        }))
+                      }
+                      title={`Kembalikan posisi & ukuran objek ini di ${breakpoint} agar mengikuti Desktop`}
+                      className="rounded px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--muted)] hover:bg-[var(--card-2)] hover:text-[var(--ink)]"
+                    >
+                      Reset
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setSelectedIds([])}
@@ -321,6 +357,20 @@ export function InspectorContent() {
                   Align R
                 </button>
               </div>
+
+              {breakpoint !== 'desktop' && (
+                <label className="mt-1.5 flex cursor-pointer items-center justify-between rounded-lg border border-stone-200 bg-stone-50/70 px-2.5 py-1.5 text-[10.5px] text-stone-700">
+                  <span>Tampilkan di {breakpoint === 'mobile' ? 'Mobile' : 'Tablet'}</span>
+                  <input
+                    type="checkbox"
+                    checked={frame.visible}
+                    onChange={(e) =>
+                      updateComponentFrame(selected.id, { visible: e.target.checked }, true)
+                    }
+                    className="h-3.5 w-3.5 accent-[var(--accent)]"
+                  />
+                </label>
+              )}
             </div>
 
             {/* Component Content Controls */}
@@ -725,13 +775,17 @@ export function InspectorContent() {
                       value={
                         breakpoint === 'mobile'
                           ? s.typography?.mobileFontSize ?? s.typography?.fontSize ?? 16
-                          : s.typography?.fontSize ?? 16
+                          : breakpoint === 'tablet'
+                            ? s.typography?.tabletFontSize ?? s.typography?.fontSize ?? 16
+                            : s.typography?.fontSize ?? 16
                       }
                       onChange={(e) =>
                         updateTypo(
                           breakpoint === 'mobile'
                             ? { mobileFontSize: Number(e.target.value) }
-                            : { fontSize: Number(e.target.value) }
+                            : breakpoint === 'tablet'
+                              ? { tabletFontSize: Number(e.target.value) }
+                              : { fontSize: Number(e.target.value) }
                         )
                       }
                       className="mt-0.5 w-full rounded border border-stone-200 px-2 py-1 text-xs text-stone-900"

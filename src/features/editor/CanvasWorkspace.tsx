@@ -2119,6 +2119,13 @@ export function CanvasWorkspace() {
       >
         {breakpoint !== 'desktop' && (
           <>
+            <span
+              title={`Perubahan posisi, ukuran, dan font di mode ${breakpoint} tersimpan terpisah dan tidak mengubah Desktop`}
+              className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--card-2)] px-2.5 text-[10px] font-semibold capitalize text-[var(--ink-2)]"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              <span>{breakpoint} Independen</span>
+            </span>
             <button
               type="button"
               onClick={() => syncBreakpointFromDesktop(breakpoint)}
