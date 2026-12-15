@@ -273,6 +273,8 @@ export const AudioConfigSchema = z.object({
   autoplayAfterCover: z.boolean().default(true),
   loop: z.boolean().default(true),
   volume: z.number().min(0).max(1).default(0.6),
+  startSeconds: z.number().min(0).default(0).optional(),
+  endSeconds: z.number().min(0).optional(),
   playerDesign: z.enum(['floating-pill', 'minimal-disc', 'hidden-control']).default('floating-pill'),
 });
 export type AudioConfig = z.infer<typeof AudioConfigSchema>;

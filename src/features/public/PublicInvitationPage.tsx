@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { MailOpen, Music, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import type { Breakpoint, InvitationDocument } from '../../core/document/schema';
-import { parseYouTubeUrl } from '../../core/utils/youtube';
 import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
 import { repository } from '../../services/repository';
+import { BackgroundAudioPlayer } from '../../components/renderer/BackgroundAudioPlayer';
 import { FontLoader } from '../../components/renderer/FontLoader';
 import { PageRenderer } from '../../components/renderer/PageRenderer';
 import type { GuestContextInfo, RsvpSubmissionPayload } from '../../components/renderer/ComponentRenderer';
@@ -46,7 +46,6 @@ export function PublicInvitationPage() {
   const [opened, setOpened] = useState(false);
 
   // Audio playback state (respects browser autoplay policy via Cover Gate click)
-  const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
 
@@ -97,34 +96,13 @@ export function PublicInvitationPage() {
   const handleOpenInvitation = () => {
     setOpened(true);
     if (doc?.audio.enabled && doc.audio.autoplayAfterCover) {
-      if (doc.audio.sourceType === 'upload' && audioRef.current) {
-        audioRef.current.volume = doc.audio.volume;
-        audioRef.current
-          .play()
-          .then(() => setPlaying(true))
-          .catch(() => setPlaying(false));
-      } else if (doc.audio.sourceType === 'youtube') {
-        setPlaying(true);
-      }
+      setPlaying(true);
     }
   };
 
   const toggleMusic = () => {
     if (!doc) return;
-    if (doc.audio.sourceType === 'upload' && audioRef.current) {
-      if (playing) {
-        audioRef.current.pause();
-        setPlaying(false);
-      } else {
-        audioRef.current.volume = doc.audio.volume;
-        audioRef.current
-          .play()
-          .then(() => setPlaying(true))
-          .catch(() => {});
-      }
-    } else {
-      setPlaying((p) => !p);
-    }
+    setPlaying((p) => !p);
   };
 
   const handleSubmitRsvp = async (payload: RsvpSubmissionPayload) => {
@@ -155,7 +133,6 @@ export function PublicInvitationPage() {
     );
   }
 
-  const yt = doc.audio.sourceType === 'youtube' ? parseYouTubeUrl(doc.audio.youtubeUrl) : null;
   const coverPage = doc.pages[0];
   const useCustomCoverGate = Boolean(doc.publish.coverGateEnabled && coverPage);
   const coverHasButton = Boolean(
@@ -263,23 +240,13 @@ export function PublicInvitationPage() {
       {/* Audio Element & Floating Music Control */}
       {doc.audio.enabled && (
         <>
-          {doc.audio.sourceType === 'upload' && doc.audio.audioUrl && (
-            <audio
-              ref={audioRef}
-              src={doc.audio.audioUrl}
-              loop={doc.audio.loop}
-              muted={muted}
-            />
-          )}
-
-          {opened && doc.audio.sourceType === 'youtube' && yt?.valid && yt.embedUrl && playing && (
-            <iframe
-              title="Background YouTube Music"
-              src={`${yt.embedUrl}&autoplay=1&loop=${doc.audio.loop ? 1 : 0}&mute=${muted ? 1 : 0}`}
-              className="pointer-events-none fixed bottom-20 right-4 h-0 w-0 opacity-0"
-              allow="autoplay; encrypted-media"
-            />
-          )}
+          <BackgroundAudioPlayer
+            audio={doc.audio}
+            active={opened}
+            playing={playing}
+            muted={muted}
+            onPlayingChange={setPlaying}
+          />
 
           {opened && doc.audio.playerDesign !== 'hidden-control' && (
             <div

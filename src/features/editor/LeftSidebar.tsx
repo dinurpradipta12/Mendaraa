@@ -57,6 +57,7 @@ import { InspectorContent } from './RightInspector';
 import { AnimationsPanel } from './AnimationsPanel';
 import { SettingsPanel } from './SettingsPanel';
 import { AssetsPanel } from './AssetsPanel';
+import { AudioSegmentEditor } from './AudioSegmentEditor';
 import { MonogramGenerator } from './MonogramGenerator';
 import { serializeDragAsset } from './canvasMediaIntake';
 import { getToolCatalog, SHAPE_SVG_PATHS } from './toolPresets';
@@ -1145,6 +1146,9 @@ export function LeftSidebar() {
                   className="mt-1 w-full rounded-lg border border-[var(--line-2)] px-2.5 py-1.5 text-xs"
                 />
               </div>
+
+              {/* Audio Clip / Segment Trimmer (works for Upload, URL, and YouTube) */}
+              <AudioSegmentEditor audio={document.audio} onUpdate={updateAudio} />
 
               <div className="space-y-2">
                 <label className="flex items-center justify-between text-xs">

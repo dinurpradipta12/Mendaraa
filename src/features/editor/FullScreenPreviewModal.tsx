@@ -3,14 +3,20 @@ import {
   Lock,
   LockOpen,
   Monitor,
+  Music,
+  Pause,
+  Play,
   RotateCcw,
   Smartphone,
   Tablet,
   User,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import type { Breakpoint, InvitationDocument } from '../../core/document/schema';
 import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
+import { BackgroundAudioPlayer } from '../../components/renderer/BackgroundAudioPlayer';
 import { PageRenderer } from '../../components/renderer/PageRenderer';
 import { SlidingPillGroup } from '../../components/ui/SlidingPillGroup';
 
@@ -86,13 +92,35 @@ export function FullScreenPreviewModal({
   const [coverOpened, setCoverOpened] = useState(
     () => !doc.publish.coverGateEnabled || doc.pages.length <= 1
   );
+  const [musicPlaying, setMusicPlaying] = useState(false);
+  const [musicMuted, setMusicMuted] = useState(false);
+
+  const hasAudioTrack = Boolean(
+    doc.audio.enabled &&
+      (doc.audio.sourceType === 'youtube' ? doc.audio.youtubeUrl : doc.audio.audioUrl)
+  );
 
   useEffect(() => {
     if (open) {
       setMode(initialMode);
-      setCoverOpened(!doc.publish.coverGateEnabled || doc.pages.length <= 1);
+      const startsOpened = !doc.publish.coverGateEnabled || doc.pages.length <= 1;
+      setCoverOpened(startsOpened);
+      // Autoplay immediately when preview opens if no Cover Gate lock (or if autoplayAfterCover is off)
+      setMusicPlaying(
+        hasAudioTrack && (startsOpened || !doc.audio.autoplayAfterCover)
+      );
+      setMusicMuted(false);
+    } else {
+      setMusicPlaying(false);
     }
-  }, [open, initialMode, doc.publish.coverGateEnabled, doc.pages.length]);
+  }, [
+    open,
+    initialMode,
+    doc.publish.coverGateEnabled,
+    doc.pages.length,
+    doc.audio.autoplayAfterCover,
+    hasAudioTrack,
+  ]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -150,6 +178,9 @@ export function FullScreenPreviewModal({
 
   const handleOpenCover = () => {
     setCoverOpened(true);
+    if (hasAudioTrack && doc.audio.autoplayAfterCover) {
+      setMusicPlaying(true);
+    }
     scrollContainerRef.current?.scrollTo({ top: 0 });
   };
 
@@ -274,6 +305,41 @@ export function FullScreenPreviewModal({
               />
             </label>
 
+            {hasAudioTrack && (
+              <div className="inline-flex h-8 items-center gap-1 rounded-full bg-[var(--panel-2)] px-2 text-xs text-white">
+                <button
+                  type="button"
+                  onClick={() => setMusicPlaying((p) => !p)}
+                  title={musicPlaying ? 'Pause musik' : 'Putar musik'}
+                  aria-label={musicPlaying ? 'Pause music' : 'Play music'}
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent)] text-white transition hover:brightness-110"
+                >
+                  {musicPlaying ? (
+                    <Pause className="h-3 w-3" />
+                  ) : (
+                    <Play className="h-3 w-3 translate-x-0.5" />
+                  )}
+                </button>
+                <span className="hidden max-w-24 truncate px-1 text-[11px] font-medium xl:inline">
+                  <Music className="mr-1 inline h-3 w-3 opacity-70" />
+                  {doc.audio.title || 'Music'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMusicMuted((m) => !m)}
+                  title={musicMuted ? 'Unmute musik' : 'Mute musik'}
+                  aria-label={musicMuted ? 'Unmute music' : 'Mute music'}
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--panel-muted)] hover:bg-white/10 hover:text-white"
+                >
+                  {musicMuted ? (
+                    <VolumeX className="h-3.5 w-3.5" />
+                  ) : (
+                    <Volume2 className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
+            )}
+
             {hasCoverGate && (
               <button
                 type="button"
@@ -307,6 +373,9 @@ export function FullScreenPreviewModal({
               onClick={() => {
                 setReplayKey((k) => k + 1);
                 setCoverOpened(!hasCoverGate);
+                if (hasAudioTrack) {
+                  setMusicPlaying(!hasCoverGate || !doc.audio.autoplayAfterCover);
+                }
                 scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               title="Ulangi animasi & Cover Gate dari awal"
@@ -423,6 +492,15 @@ export function FullScreenPreviewModal({
             </div>
           </div>
         </div>
+
+        {/* Auto-playing Background Audio Engine (respects Start/End segment & Cover Gate) */}
+        <BackgroundAudioPlayer
+          audio={doc.audio}
+          active={open}
+          playing={musicPlaying}
+          muted={musicMuted}
+          onPlayingChange={setMusicPlaying}
+        />
       </div>
     </dialog>
   );

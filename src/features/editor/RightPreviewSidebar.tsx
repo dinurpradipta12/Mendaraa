@@ -13,6 +13,9 @@ import {
   Lock,
   LockOpen,
   Monitor,
+  Music,
+  Pause,
+  Play,
   RotateCcw,
   Smartphone,
   Tablet,
@@ -20,6 +23,7 @@ import {
 import type { Breakpoint, ComponentStyle } from '../../core/document/schema';
 import { getPageContentBounds, resolveFrame } from '../../core/document/defaults';
 import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
+import { BackgroundAudioPlayer } from '../../components/renderer/BackgroundAudioPlayer';
 import { PageRenderer } from '../../components/renderer/PageRenderer';
 import { SlidingPillGroup } from '../../components/ui/SlidingPillGroup';
 import { useEditorStore } from './editorStore';
@@ -126,6 +130,7 @@ export function RightPreviewSidebar() {
   );
   const [visiblePageIdx, setVisiblePageIdx] = useState(0);
   const [coverOpened, setCoverOpened] = useState(false);
+  const [mockupMusicPlaying, setMockupMusicPlaying] = useState(false);
   const [previewToast, setPreviewToast] = useState<string | null>(null);
   const screenScrollRef = useRef<HTMLDivElement | null>(null);
   const isProgrammaticScrollRef = useRef(false);
@@ -344,8 +349,18 @@ export function RightPreviewSidebar() {
   );
   const isCoverLocked = hasCoverGate && !coverOpened;
 
+  const hasAudioTrack = Boolean(
+    document.audio.enabled &&
+      (document.audio.sourceType === 'youtube'
+        ? document.audio.youtubeUrl
+        : document.audio.audioUrl)
+  );
+
   const handleOpenMockupCover = () => {
     setCoverOpened(true);
+    if (hasAudioTrack && document.audio.autoplayAfterCover) {
+      setMockupMusicPlaying(true);
+    }
     const secondPage = document.pages[1];
     if (secondPage) {
       setActivePage(secondPage.id);
@@ -799,6 +814,7 @@ export function RightPreviewSidebar() {
                         onClick={() => {
                           if (coverOpened) {
                             setCoverOpened(false);
+                            setMockupMusicPlaying(false);
                             setVisiblePageIdx(0);
                             setActivePage(document.pages[0].id);
                           } else {
@@ -822,6 +838,30 @@ export function RightPreviewSidebar() {
                     <span className="truncate">
                       {currentPreviewIdx + 1} / {document.pages.length} · {currentPreviewPage.name}
                     </span>
+                    {hasAudioTrack && (
+                      <button
+                        type="button"
+                        onClick={() => setMockupMusicPlaying((p) => !p)}
+                        title={
+                          mockupMusicPlaying
+                            ? `Pause musik (${document.audio.title})`
+                            : `Putar musik (${document.audio.title})`
+                        }
+                        aria-label={mockupMusicPlaying ? 'Pause preview music' : 'Play preview music'}
+                        className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold transition ${
+                          mockupMusicPlaying
+                            ? 'bg-[var(--accent)] text-white'
+                            : 'bg-[var(--card)] text-[var(--muted)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        {mockupMusicPlaying ? (
+                          <Pause className="h-2.5 w-2.5" />
+                        ) : (
+                          <Play className="h-2.5 w-2.5" />
+                        )}
+                        <Music className="h-2.5 w-2.5" />
+                      </button>
+                    )}
                   </span>
                   <button
                     type="button"
@@ -1258,6 +1298,14 @@ export function RightPreviewSidebar() {
           </div>
         </div>
       </div>
+      {/* Background Audio Engine for Mockup Live Preview */}
+      <BackgroundAudioPlayer
+        audio={document.audio}
+        active={open}
+        playing={mockupMusicPlaying}
+        muted={false}
+        onPlayingChange={setMockupMusicPlaying}
+      />
     </aside>
   );
 }
