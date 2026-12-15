@@ -17,6 +17,13 @@ interface PageRendererProps {
   mode: 'preview' | 'public';
   guest?: GuestContextInfo | null;
   scale?: number;
+  /**
+   * When provided, renders the page as an exact 1-page = 1-screen viewport:
+   * - Page background (color/gradient/image/video/overlay) fills the full viewport edge-to-edge.
+   * - Page components scale uniformly with `contain` (`min(vw/cw, vh/ch)`) and stay centered,
+   *   so nothing is ever cropped vertically or horizontally on Desktop, Tablet, or Mobile.
+   */
+  viewportSize?: { width: number; height: number };
   seamless?: boolean;
   onNavigatePage?: (pageIndex: number) => void;
   onSubmitRsvp?: (payload: RsvpSubmissionPayload) => Promise<void>;
@@ -33,6 +40,7 @@ export function PageRenderer({
   mode,
   guest,
   scale = 1,
+  viewportSize,
   seamless = false,
   onNavigatePage,
   onSubmitRsvp,
@@ -45,87 +53,107 @@ export function PageRenderer({
     .filter((c) => !c.hidden)
     .sort((a, b) => a.zIndex - b.zIndex);
 
+  const effectiveScale = viewportSize
+    ? Math.min(
+        viewportSize.width / Math.max(1, dims.width),
+        viewportSize.height / Math.max(1, dims.height)
+      )
+    : scale;
+
+  const outerWidth = viewportSize ? viewportSize.width : dims.width * effectiveScale;
+  const outerHeight = viewportSize ? viewportSize.height : dims.height * effectiveScale;
+
   return (
     <section
       aria-label={page.name}
-      className={`relative overflow-hidden ${seamless ? '' : 'shadow-sm'}`}
+      className={`relative flex items-center justify-center overflow-hidden ${seamless ? '' : 'shadow-sm'}`}
       style={{
-        width: dims.width * scale,
-        height: dims.height * scale,
+        width: outerWidth,
+        height: outerHeight,
+        backgroundColor: bg.type === 'color' ? bg.color : theme.backgroundColor,
+        backgroundImage: bg.type === 'gradient' ? bg.gradient : undefined,
       }}
     >
+      {/* Full-bleed page background media & overlay */}
+      {bg.type === 'image' && bg.imageUrl && (
+        <img
+          src={bg.imageUrl}
+          alt=""
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 h-full w-full object-cover ${
+            bg.animation === 'ken-burns' ? 'bg-anim-ken-burns' : ''
+          }`}
+        />
+      )}
+      {bg.type === 'video' && bg.videoUrl && (
+        <video
+          src={bg.videoUrl}
+          autoPlay
+          muted
+          loop
+          playsInline
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+      {bg.overlayOpacity > 0 && (
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            backgroundColor: bg.overlayColor || '#000000',
+            opacity: bg.overlayOpacity,
+          }}
+        />
+      )}
+
+      {/* Uniformly contained & centered component canvas */}
       <div
-        className="relative origin-top-left overflow-hidden"
+        className="relative shrink-0 overflow-hidden"
         style={{
-          width: dims.width,
-          height: dims.height,
-          transform: scale !== 1 ? `scale(${scale})` : undefined,
-          backgroundColor: bg.type === 'color' ? bg.color : theme.backgroundColor,
-          backgroundImage: bg.type === 'gradient' ? bg.gradient : undefined,
+          width: dims.width * effectiveScale,
+          height: dims.height * effectiveScale,
         }}
       >
-        {bg.type === 'image' && bg.imageUrl && (
-          <img
-            src={bg.imageUrl}
-            alt=""
-            aria-hidden="true"
-            className={`absolute inset-0 h-full w-full object-cover ${
-              bg.animation === 'ken-burns' ? 'bg-anim-ken-burns' : ''
-            }`}
-          />
-        )}
-        {bg.type === 'video' && bg.videoUrl && (
-          <video
-            src={bg.videoUrl}
-            autoPlay
-            muted
-            loop
-            playsInline
-            aria-hidden="true"
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-        )}
-        {bg.overlayOpacity > 0 && (
-          <div
-            className="absolute inset-0"
-            style={{
-              backgroundColor: bg.overlayColor || '#000000',
-              opacity: bg.overlayOpacity,
-            }}
-          />
-        )}
-
-        {sorted.map((cmp) => {
-          const frame = resolveFrame(cmp.layout, breakpoint, page.canvas, contentBounds);
-          if (!frame.visible) return null;
-          return (
-            <div
-              key={cmp.id}
-              style={{
-                position: 'absolute',
-                left: frame.x,
-                top: frame.y,
-                width: frame.width,
-                height: frame.height,
-                transform: frame.rotation ? `rotate(${frame.rotation}deg)` : undefined,
-                zIndex: cmp.zIndex,
-              }}
-            >
-              <ComponentRenderer
-                component={cmp}
-                theme={theme}
-                breakpoint={breakpoint}
-                canvasDims={page.canvas}
-                contentBounds={contentBounds}
-                mode={mode}
-                guest={guest}
-                pageIndex={page.order}
-                onNavigatePage={onNavigatePage}
-                onSubmitRsvp={onSubmitRsvp}
-              />
-            </div>
-          );
-        })}
+        <div
+          className="relative origin-top-left overflow-hidden"
+          style={{
+            width: dims.width,
+            height: dims.height,
+            transform: effectiveScale !== 1 ? `scale(${effectiveScale})` : undefined,
+          }}
+        >
+          {sorted.map((cmp) => {
+            const frame = resolveFrame(cmp.layout, breakpoint, page.canvas, contentBounds);
+            if (!frame.visible) return null;
+            return (
+              <div
+                key={cmp.id}
+                style={{
+                  position: 'absolute',
+                  left: frame.x,
+                  top: frame.y,
+                  width: frame.width,
+                  height: frame.height,
+                  transform: frame.rotation ? `rotate(${frame.rotation}deg)` : undefined,
+                  zIndex: cmp.zIndex,
+                }}
+              >
+                <ComponentRenderer
+                  component={cmp}
+                  theme={theme}
+                  breakpoint={breakpoint}
+                  canvasDims={page.canvas}
+                  contentBounds={contentBounds}
+                  mode={mode}
+                  guest={guest}
+                  pageIndex={page.order}
+                  onNavigatePage={onNavigatePage}
+                  onSubmitRsvp={onSubmitRsvp}
+                />
+              </div>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

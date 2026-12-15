@@ -350,14 +350,13 @@ export function RightPreviewSidebar() {
       >
         <div className="flex flex-col items-stretch">
           {document.pages.map((page, idx) => {
-            const pageCanvasDims = page.canvas[preset.breakpoint];
-            const pageScale = viewportW / Math.max(1, pageCanvasDims.width);
             const transitionClass =
               page.transition !== 'none' ? `page-transition-${page.transition}` : '';
             const transitionStyle = {
               '--page-tr-dur': `${page.transitionDurationMs ?? 520}ms`,
               '--page-tr-delay': `${page.transitionDelayMs ?? 0}ms`,
               '--page-tr-ease': page.transitionEasing ?? 'cubic-bezier(0.22, 1, 0.36, 1)',
+              scrollSnapAlign: 'start',
             } as React.CSSProperties;
 
             return (
@@ -372,7 +371,7 @@ export function RightPreviewSidebar() {
                   theme={document.theme}
                   breakpoint={preset.breakpoint}
                   mode="preview"
-                  scale={pageScale}
+                  viewportSize={{ width: viewportW, height: viewportH }}
                   seamless
                   guest={{ displayName: 'Budi Santoso', groupName: 'Family' }}
                   onNavigatePage={(targetIdx) => {

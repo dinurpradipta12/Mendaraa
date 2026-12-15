@@ -39,25 +39,29 @@ const VIEWPORT_CONFIG: Record<
     breakpoint: 'desktop',
     frameWidth: 'full',
   },
-  'tablet-l': {
-    label: 'Tablet L',
-    breakpoint: 'tablet',
-    frameWidth: 1024,
-  },
   'tablet-p': {
     label: 'Tablet P',
     breakpoint: 'tablet',
     frameWidth: 768,
+    frameHeight: 1024,
   },
-  'mobile-l': {
-    label: 'Mobile L',
-    breakpoint: 'mobile',
-    frameWidth: 667,
+  'tablet-l': {
+    label: 'Tablet L',
+    breakpoint: 'tablet',
+    frameWidth: 1024,
+    frameHeight: 768,
   },
   'mobile-p': {
     label: 'Mobile P',
     breakpoint: 'mobile',
     frameWidth: 390,
+    frameHeight: 844,
+  },
+  'mobile-l': {
+    label: 'Mobile L',
+    breakpoint: 'mobile',
+    frameWidth: 844,
+    frameHeight: 390,
   },
 };
 
@@ -70,9 +74,10 @@ export function FullScreenPreviewModal({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<PreviewViewportMode>(initialMode);
-  const [viewportWidth, setViewportWidth] = useState(
-    typeof window !== 'undefined' ? window.innerWidth : 1440
-  );
+  const [windowSize, setWindowSize] = useState(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1440,
+    height: typeof window !== 'undefined' ? window.innerHeight : 900,
+  }));
   const [guestName, setGuestName] = useState('Budi Santoso');
   const [replayKey, setReplayKey] = useState(0);
 
@@ -94,20 +99,31 @@ export function FullScreenPreviewModal({
 
   useEffect(() => {
     if (!open) return;
-    const syncWidth = () => setViewportWidth(window.innerWidth);
-    syncWidth();
-    window.addEventListener('resize', syncWidth);
-    return () => window.removeEventListener('resize', syncWidth);
+    const syncSize = () =>
+      setWindowSize({ width: window.innerWidth, height: window.innerHeight });
+    syncSize();
+    window.addEventListener('resize', syncSize);
+    return () => window.removeEventListener('resize', syncSize);
   }, [open]);
 
   if (!open) return null;
 
   const cfg = VIEWPORT_CONFIG[mode];
   const isFullDesktop = cfg.frameWidth === 'full';
-  const targetViewportW =
-    cfg.frameWidth === 'full'
-      ? viewportWidth
-      : Math.min(cfg.frameWidth, Math.max(320, viewportWidth - 48));
+  const stageHeight = Math.max(320, windowSize.height - 52);
+
+  let targetViewportW = windowSize.width;
+  let targetViewportH = stageHeight;
+
+  if (!isFullDesktop) {
+    const baseW = cfg.frameWidth as number;
+    const baseH = cfg.frameHeight ?? 844;
+    const availW = Math.max(280, windowSize.width - 48);
+    const availH = Math.max(260, stageHeight - 40);
+    const fitRatio = Math.min(1, availW / baseW, availH / baseH);
+    targetViewportW = Math.round(baseW * fitRatio);
+    targetViewportH = Math.round(baseH * fitRatio);
+  }
 
   const handleNavigatePage = (pageIndex: number) => {
     const container = scrollContainerRef.current;
@@ -137,7 +153,9 @@ export function FullScreenPreviewModal({
               Live Preview · {doc.name}
             </span>
             <span className="hidden rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-[var(--panel-muted)] lg:inline">
-              {isFullDesktop ? `Full Desktop (${viewportWidth}px)` : `${cfg.label} (${targetViewportW}px)`}
+              {isFullDesktop
+                ? `Full Desktop (${windowSize.width} × ${stageHeight})`
+                : `${cfg.label} (${targetViewportW} × ${targetViewportH})`}
             </span>
           </div>
 
@@ -164,17 +182,6 @@ export function FullScreenPreviewModal({
                 title: 'Desktop Fullscreen',
               },
               {
-                value: 'tablet-l',
-                label: (
-                  <span className="inline-flex items-center gap-1">
-                    <Tablet className="h-3.5 w-3.5 rotate-90" />
-                    <span className="hidden xl:inline">Tablet L</span>
-                  </span>
-                ),
-                ariaLabel: 'Tablet Landscape',
-                title: 'Tablet Landscape (1024px)',
-              },
-              {
                 value: 'tablet-p',
                 label: (
                   <span className="inline-flex items-center gap-1">
@@ -183,18 +190,18 @@ export function FullScreenPreviewModal({
                   </span>
                 ),
                 ariaLabel: 'Tablet Portrait',
-                title: 'Tablet Portrait (768px)',
+                title: 'Tablet Portrait (768 × 1024)',
               },
               {
-                value: 'mobile-l',
+                value: 'tablet-l',
                 label: (
                   <span className="inline-flex items-center gap-1">
-                    <Smartphone className="h-3.5 w-3.5 rotate-90" />
-                    <span className="hidden xl:inline">Mobile L</span>
+                    <Tablet className="h-3.5 w-3.5 rotate-90" />
+                    <span className="hidden xl:inline">Tablet L</span>
                   </span>
                 ),
-                ariaLabel: 'Mobile Landscape',
-                title: 'Mobile Landscape (667px)',
+                ariaLabel: 'Tablet Landscape',
+                title: 'Tablet Landscape (1024 × 768)',
               },
               {
                 value: 'mobile-p',
@@ -205,7 +212,18 @@ export function FullScreenPreviewModal({
                   </span>
                 ),
                 ariaLabel: 'Mobile Portrait',
-                title: 'Mobile Portrait (390px)',
+                title: 'Mobile Portrait (390 × 844)',
+              },
+              {
+                value: 'mobile-l',
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    <Smartphone className="h-3.5 w-3.5 rotate-90" />
+                    <span className="hidden xl:inline">Mobile L</span>
+                  </span>
+                ),
+                ariaLabel: 'Mobile Landscape',
+                title: 'Mobile Landscape (844 × 390)',
               },
             ]}
           />
@@ -249,54 +267,56 @@ export function FullScreenPreviewModal({
           </div>
         </header>
 
-        {/* Continuous Website Viewport (No Slide Gaps!) */}
+        {/* Continuous 1-Page-Per-Screen Website Viewport */}
         <div
-          ref={scrollContainerRef}
-          className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${
-            isFullDesktop ? '' : 'flex justify-center bg-[#141821] px-4 py-6'
+          className={`min-h-0 flex-1 overflow-hidden ${
+            isFullDesktop ? '' : 'flex items-center justify-center bg-[#141821] px-4 py-4'
           }`}
           style={{
             backgroundColor: isFullDesktop ? doc.theme.backgroundColor : undefined,
           }}
         >
           <div
+            ref={scrollContainerRef}
             key={`${mode}-${replayKey}`}
             className={
               isFullDesktop
-                ? 'flex w-full flex-col items-center'
-                : 'h-fit overflow-hidden rounded-[28px] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.65)] ring-1 ring-white/15'
+                ? 'h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain scroll-smooth'
+                : 'overflow-y-auto overflow-x-hidden overscroll-contain scroll-smooth rounded-[28px] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.65)] ring-1 ring-white/15'
             }
             style={{
-              width: isFullDesktop ? '100%' : targetViewportW,
+              width: targetViewportW,
+              height: targetViewportH,
               backgroundColor: doc.theme.backgroundColor,
+              scrollSnapType: 'y proximity',
             }}
           >
-            {doc.pages.map((page, idx) => {
-              const pageW = Math.max(1, page.canvas[cfg.breakpoint].width);
-              const scale = targetViewportW / pageW;
-              return (
-                <div
-                  key={page.id}
-                  data-preview-section={idx}
-                  className="w-full shrink-0"
-                  style={{ width: targetViewportW }}
-                >
-                  <PageRenderer
-                    page={page}
-                    theme={doc.theme}
-                    breakpoint={cfg.breakpoint}
-                    mode="preview"
-                    scale={scale}
-                    seamless
-                    onNavigatePage={handleNavigatePage}
-                    guest={{
-                      displayName: guestName.trim() || 'Budi Santoso',
-                      groupName: 'Family',
-                    }}
-                  />
-                </div>
-              );
-            })}
+            {doc.pages.map((page, idx) => (
+              <div
+                key={page.id}
+                data-preview-section={idx}
+                className="shrink-0"
+                style={{
+                  width: targetViewportW,
+                  height: targetViewportH,
+                  scrollSnapAlign: 'start',
+                }}
+              >
+                <PageRenderer
+                  page={page}
+                  theme={doc.theme}
+                  breakpoint={cfg.breakpoint}
+                  mode="preview"
+                  viewportSize={{ width: targetViewportW, height: targetViewportH }}
+                  seamless
+                  onNavigatePage={handleNavigatePage}
+                  guest={{
+                    displayName: guestName.trim() || 'Budi Santoso',
+                    groupName: 'Family',
+                  }}
+                />
+              </div>
+            ))}
           </div>
         </div>
       </div>

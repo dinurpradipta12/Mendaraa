@@ -8,11 +8,16 @@ import { FontLoader } from '../../components/renderer/FontLoader';
 import { PageRenderer } from '../../components/renderer/PageRenderer';
 import type { GuestContextInfo, RsvpSubmissionPayload } from '../../components/renderer/ComponentRenderer';
 
-function useResponsiveBreakpoint(): { breakpoint: Breakpoint; viewportWidth: number } {
+function useResponsiveBreakpoint(): {
+  breakpoint: Breakpoint;
+  viewportWidth: number;
+  viewportHeight: number;
+} {
   const get = () => {
     const w = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    const h = typeof window !== 'undefined' ? window.innerHeight : 760;
     const bp: Breakpoint = w < 640 ? 'mobile' : w < 1024 ? 'tablet' : 'desktop';
-    return { breakpoint: bp, viewportWidth: w };
+    return { breakpoint: bp, viewportWidth: w, viewportHeight: h };
   };
   const [state, setState] = useState(get);
   useEffect(() => {
@@ -29,7 +34,7 @@ function useResponsiveBreakpoint(): { breakpoint: Breakpoint; viewportWidth: num
  */
 export function PublicInvitationPage() {
   const { slug, token } = useParams<{ slug?: string; token?: string }>();
-  const { breakpoint, viewportWidth } = useResponsiveBreakpoint();
+  const { breakpoint, viewportWidth, viewportHeight } = useResponsiveBreakpoint();
 
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -210,8 +215,6 @@ export function PublicInvitationPage() {
       ) : (
         <main className="flex flex-col items-center">
           {doc.pages.map((page, pageIdx) => {
-            const targetW = page.canvas[breakpoint].width;
-            const scale = viewportWidth < targetW ? viewportWidth / targetW : 1;
             const transClass =
               page.transition !== 'none' ? `page-transition-${page.transition}` : '';
             const transStyle = {
@@ -231,7 +234,8 @@ export function PublicInvitationPage() {
                   theme={doc.theme}
                   breakpoint={breakpoint}
                   mode="public"
-                  scale={scale}
+                  viewportSize={{ width: viewportWidth, height: viewportHeight }}
+                  seamless
                   guest={guest}
                   onNavigatePage={(idx) => {
                     window.document
