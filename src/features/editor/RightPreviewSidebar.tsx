@@ -12,7 +12,6 @@ import {
   GripHorizontal,
   Lock,
   LockOpen,
-  MailOpen,
   Monitor,
   RotateCcw,
   Smartphone,
@@ -306,28 +305,43 @@ export function RightPreviewSidebar() {
   };
 
   const preset = PREVIEW_PRESETS.find((p) => p.id === presetId) ?? PREVIEW_PRESETS[0];
-  // Dynamically fit the mockup inside BOTH the resized sidebarWidth and resized previewHeight!
-  const availW = Math.max(180, sidebarWidth - 68);
-  const availH = Math.max(140, previewHeight - 46);
-  const maxInnerWidth =
-    preset.deviceKind === 'phone-portrait'
-      ? Math.min(availW, Math.round(availH * 0.5))
-      : preset.deviceKind === 'tablet-portrait'
-        ? Math.min(availW, Math.round(availH * 0.75))
-        : availW;
+  // Match device mockup aspect ratio directly to the active page's canvas for portrait/desktop
+  // so full-bleed photos fill 100% edge-to-edge with zero letterbox gaps!
+  const pageDimsForPreset = activePage.canvas[preset.breakpoint];
+  const targetFrameW =
+    preset.deviceKind === 'phone-landscape'
+      ? Math.max(pageDimsForPreset.width, pageDimsForPreset.height)
+      : preset.deviceKind === 'tablet-landscape'
+        ? Math.max(pageDimsForPreset.width, pageDimsForPreset.height)
+        : pageDimsForPreset.width;
+  const targetFrameH =
+    preset.deviceKind === 'phone-landscape'
+      ? Math.min(pageDimsForPreset.width, pageDimsForPreset.height)
+      : preset.deviceKind === 'tablet-landscape'
+        ? Math.min(pageDimsForPreset.width, pageDimsForPreset.height)
+        : pageDimsForPreset.height;
 
-  const scale = Math.min(1, maxInnerWidth / preset.frameWidth, availH / preset.frameHeight);
-  const viewportW = Math.max(110, Math.round(preset.frameWidth * scale));
-  const viewportH = Math.max(120, Math.round(preset.frameHeight * scale));
+  // Reserve exact space for card padding, page switcher bar, and hardware bezel/stand so mockup is NEVER clipped
+  const pagerReserve = document.pages.length > 1 ? 30 : 0;
+  const bezelReserveH =
+    preset.deviceKind === 'desktop'
+      ? 92
+      : preset.deviceKind === 'tablet-portrait' || preset.deviceKind === 'tablet-landscape'
+        ? 44
+        : 40;
+  const bezelReserveW = preset.deviceKind === 'desktop' ? 48 : 54;
+  const availW = Math.max(140, sidebarWidth - 24 - bezelReserveW);
+  const availH = Math.max(120, previewHeight - 32 - pagerReserve - bezelReserveH);
+
+  const scale = Math.min(1, availW / Math.max(1, targetFrameW), availH / Math.max(1, targetFrameH));
+  const viewportW = Math.max(96, Math.round(targetFrameW * scale));
+  const viewportH = Math.max(96, Math.round(targetFrameH * scale));
 
   const coverPage = document.pages[0];
   const hasCoverGate = Boolean(
     document.publish.coverGateEnabled && coverPage && document.pages.length > 1
   );
   const isCoverLocked = hasCoverGate && !coverOpened;
-  const coverHasButton = Boolean(
-    coverPage?.components.some((c) => !c.hidden && c.type === 'button')
-  );
 
   const handleOpenMockupCover = () => {
     setCoverOpened(true);
@@ -394,19 +408,6 @@ export function RightPreviewSidebar() {
             onOpenCover={handleOpenMockupCover}
             onNavigatePage={handleOpenMockupCover}
           />
-          {!coverHasButton && !coverOpened && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-2">
-              <button
-                type="button"
-                onClick={handleOpenMockupCover}
-                className="pointer-events-auto inline-flex items-center gap-1 rounded-full px-3 py-1 text-[9px] font-semibold text-white shadow-md transition-transform hover:scale-105 active:scale-95"
-                style={{ backgroundColor: document.theme.primaryColor }}
-              >
-                <MailOpen className="h-2.5 w-2.5" />
-                <span>{document.publish.coverButtonLabel || 'Buka Undangan'}</span>
-              </button>
-            </div>
-          )}
         </div>
       )}
 

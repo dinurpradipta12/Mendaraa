@@ -65,6 +65,28 @@ export function PageRenderer({
   const outerWidth = viewportSize ? viewportSize.width : dims.width * effectiveScale;
   const outerHeight = viewportSize ? viewportSize.height : dims.height * effectiveScale;
 
+  // Separate full-bleed background components (e.g., full-canvas photo/overlay covering >=94% of the canvas)
+  // so they expand seamlessly edge-to-edge on any screen aspect ratio without letterbox bars.
+  const fullBleedIds = new Set<string>();
+  if (viewportSize) {
+    for (const cmp of sorted) {
+      if (cmp.type === 'image' || cmp.type === 'shape') {
+        const frame = resolveFrame(cmp.layout, breakpoint, page.canvas, contentBounds);
+        if (
+          frame.visible &&
+          !frame.rotation &&
+          frame.width >= dims.width * 0.94 &&
+          frame.height >= dims.height * 0.94
+        ) {
+          fullBleedIds.add(cmp.id);
+        }
+      }
+    }
+  }
+
+  const fullBleedComps = sorted.filter((c) => fullBleedIds.has(c.id));
+  const stageComps = sorted.filter((c) => !fullBleedIds.has(c.id));
+
   return (
     <section
       aria-label={page.name}
@@ -108,12 +130,36 @@ export function PageRenderer({
         />
       )}
 
+      {/* Full-bleed canvas components (cover entire screen edge-to-edge) */}
+      {fullBleedComps.map((cmp) => (
+        <div
+          key={cmp.id}
+          className="absolute inset-0 h-full w-full"
+          style={{ zIndex: cmp.zIndex }}
+        >
+          <ComponentRenderer
+            component={cmp}
+            theme={theme}
+            breakpoint={breakpoint}
+            canvasDims={page.canvas}
+            contentBounds={contentBounds}
+            mode={mode}
+            guest={guest}
+            pageIndex={page.order}
+            onNavigatePage={onNavigatePage}
+            onOpenCover={onOpenCover}
+            onSubmitRsvp={onSubmitRsvp}
+          />
+        </div>
+      ))}
+
       {/* Uniformly contained & centered component canvas */}
       <div
         className="relative shrink-0 overflow-hidden"
         style={{
           width: dims.width * effectiveScale,
           height: dims.height * effectiveScale,
+          zIndex: 10,
         }}
       >
         <div
@@ -124,7 +170,7 @@ export function PageRenderer({
             transform: effectiveScale !== 1 ? `scale(${effectiveScale})` : undefined,
           }}
         >
-          {sorted.map((cmp) => {
+          {stageComps.map((cmp) => {
             const frame = resolveFrame(cmp.layout, breakpoint, page.canvas, contentBounds);
             if (!frame.visible) return null;
             return (

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Lock,
   LockOpen,
-  MailOpen,
   Monitor,
   RotateCcw,
   Smartphone,
@@ -119,26 +118,34 @@ export function FullScreenPreviewModal({
   const isFullDesktop = cfg.frameWidth === 'full';
   const stageHeight = Math.max(320, windowSize.height - 52);
 
+  const coverPage = doc.pages[0];
+  const hasCoverGate = Boolean(doc.publish.coverGateEnabled && coverPage && doc.pages.length > 1);
+  const contentPages = hasCoverGate ? doc.pages.slice(1) : doc.pages;
+  const contentPageOffset = hasCoverGate ? 1 : 0;
+
   let targetViewportW = windowSize.width;
   let targetViewportH = stageHeight;
 
   if (!isFullDesktop) {
-    const baseW = cfg.frameWidth as number;
-    const baseH = cfg.frameHeight ?? 844;
+    const bpDims = coverPage?.canvas[cfg.breakpoint];
+    const baseW =
+      mode === 'tablet-l'
+        ? Math.max(bpDims?.width ?? 768, bpDims?.height ?? 860)
+        : mode === 'mobile-l'
+          ? Math.max(bpDims?.width ?? 390, bpDims?.height ?? 780)
+          : bpDims?.width ?? (cfg.frameWidth as number);
+    const baseH =
+      mode === 'tablet-l'
+        ? Math.min(bpDims?.width ?? 768, bpDims?.height ?? 860)
+        : mode === 'mobile-l'
+          ? Math.min(bpDims?.width ?? 390, bpDims?.height ?? 780)
+          : bpDims?.height ?? cfg.frameHeight ?? 780;
     const availW = Math.max(280, windowSize.width - 48);
     const availH = Math.max(260, stageHeight - 40);
     const fitRatio = Math.min(1, availW / baseW, availH / baseH);
     targetViewportW = Math.round(baseW * fitRatio);
     targetViewportH = Math.round(baseH * fitRatio);
   }
-
-  const coverPage = doc.pages[0];
-  const hasCoverGate = Boolean(doc.publish.coverGateEnabled && coverPage && doc.pages.length > 1);
-  const coverHasButton = Boolean(
-    coverPage?.components.some((c) => !c.hidden && c.type === 'button')
-  );
-  const contentPages = hasCoverGate ? doc.pages.slice(1) : doc.pages;
-  const contentPageOffset = hasCoverGate ? 1 : 0;
 
   const handleOpenCover = () => {
     setCoverOpened(true);
@@ -367,19 +374,6 @@ export function FullScreenPreviewModal({
                     groupName: 'Family',
                   }}
                 />
-                {!coverHasButton && !coverOpened && (
-                  <div className="pointer-events-none absolute inset-x-0 bottom-8 z-40 flex justify-center px-4">
-                    <button
-                      type="button"
-                      onClick={handleOpenCover}
-                      className="pointer-events-auto inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-xs font-semibold text-white shadow-xl transition-transform hover:scale-[1.03] active:scale-95"
-                      style={{ backgroundColor: doc.theme.primaryColor }}
-                    >
-                      <MailOpen className="h-3.5 w-3.5" />
-                      <span>{doc.publish.coverButtonLabel || 'Buka Undangan'}</span>
-                    </button>
-                  </div>
-                )}
               </div>
             )}
 
