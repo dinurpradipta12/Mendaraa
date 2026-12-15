@@ -139,7 +139,59 @@ const SOLID_SWATCHES = [
   '#141416',
 ];
 
-export function LeftSidebar() {
+export function TopToolsBar({
+  activeTool,
+  onSelectTool,
+}: {
+  activeTool: ComponentType | null;
+  onSelectTool: (type: ComponentType) => void;
+}) {
+  return (
+    <div
+      role="toolbar"
+      aria-label="Canvas tools"
+      className="flex h-10 shrink-0 items-center gap-2 border-b border-white/10 bg-[var(--panel)] px-3"
+    >
+      <span className="shrink-0 text-[9px] font-bold uppercase tracking-widest text-[var(--panel-muted)]/75">
+        Tools
+      </span>
+      <span className="h-4 w-px shrink-0 bg-white/10" aria-hidden="true" />
+      <div
+        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+        style={{ scrollbarWidth: 'none' }}
+      >
+        {TOOLBOX_COMPONENTS.map((tool) => {
+          const Icon = tool.icon;
+          const active = activeTool === tool.type;
+          return (
+            <button
+              key={tool.type}
+              type="button"
+              onClick={() => onSelectTool(tool.type)}
+              title={tool.label}
+              aria-label={tool.label}
+              className={`flex h-7 w-8 shrink-0 items-center justify-center rounded-[8px] transition-colors ${
+                active
+                  ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                  : 'text-[var(--panel-muted)] hover:bg-[var(--panel-2)] hover:text-white'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function LeftSidebar({
+  externalToolRequest,
+  onActiveToolChange,
+}: {
+  externalToolRequest?: { type: ComponentType; seq: number } | null;
+  onActiveToolChange?: (type: ComponentType | null) => void;
+} = {}) {
   const { user } = useAuthStore();
   const {
     document,
@@ -186,6 +238,7 @@ export function LeftSidebar() {
   const prevSelectionKey = useRef('');
   const prevBgTick = useRef(backgroundSelectTick);
   const prevAnimTick = useRef(openAnimationsPanelTick);
+  const prevToolReqSeq = useRef(0);
 
   // Auto-open Edit inspector when any object is selected on canvas
   useEffect(() => {
@@ -214,6 +267,25 @@ export function LeftSidebar() {
     }
     prevAnimTick.current = openAnimationsPanelTick;
   }, [openAnimationsPanelTick]);
+
+  // Respond when user clicks a tool icon in the horizontal TopToolsBar
+  useEffect(() => {
+    if (!externalToolRequest || externalToolRequest.seq === prevToolReqSeq.current) return;
+    prevToolReqSeq.current = externalToolRequest.seq;
+    const toolType = externalToolRequest.type;
+    if (drawerOpen && drawerTab === 'picker' && activeToolType === toolType) {
+      setDrawerOpen(false);
+    } else {
+      setActiveToolType(toolType);
+      setDrawerTab('picker');
+      setDrawerOpen(true);
+    }
+  }, [externalToolRequest, drawerOpen, drawerTab, activeToolType]);
+
+  // Keep TopToolsBar highlight in sync with drawer state
+  useEffect(() => {
+    onActiveToolChange?.(drawerOpen && drawerTab === 'picker' ? activeToolType : null);
+  }, [drawerOpen, drawerTab, activeToolType, onActiveToolChange]);
 
   if (!document) return null;
   const activePage = document.pages.find((p) => p.id === activePageId);
@@ -311,16 +383,6 @@ export function LeftSidebar() {
     }
   };
 
-  const handleToolClick = (toolType: ComponentType) => {
-    if (drawerOpen && drawerTab === 'picker' && activeToolType === toolType) {
-      setDrawerOpen(false);
-    } else {
-      setActiveToolType(toolType);
-      setDrawerTab('picker');
-      setDrawerOpen(true);
-    }
-  };
-
   const toolCatalog = getToolCatalog(activeToolType, document.theme);
 
   const sortedLayers = [...activePage.components].sort((a, b) => b.zIndex - a.zIndex);
@@ -330,63 +392,32 @@ export function LeftSidebar() {
 
   return (
     <aside className="relative flex h-full shrink-0 border-r border-[var(--line)] bg-[var(--card)]">
-      {/* Permanent Slim Photoshop-style 2-Column Icon-Only Toolbox (Always Open) */}
-      <div className="flex h-full w-[76px] shrink-0 flex-col justify-between overflow-y-auto bg-[var(--panel)] px-1.5 py-2.5">
-        <div>
-          <div className="mb-1.5 text-center text-[8.5px] font-bold uppercase tracking-widest text-[var(--panel-muted)]/70">
-            Tools
-          </div>
-          <div className="grid grid-cols-2 gap-1">
-            {TOOLBOX_COMPONENTS.map((tool) => {
-              const Icon = tool.icon;
-              const active = drawerOpen && drawerTab === 'picker' && activeToolType === tool.type;
-              return (
-                <button
-                  key={tool.type}
-                  type="button"
-                  onClick={() => handleToolClick(tool.type)}
-                  title={tool.label}
-                  aria-label={tool.label}
-                  className={`flex h-8 w-8 items-center justify-center rounded-[8px] transition-colors ${
-                    active
-                      ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                      : 'text-[var(--panel-muted)] hover:bg-[var(--panel-2)] hover:text-white'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                </button>
-              );
-            })}
-          </div>
+      {/* Slim Single-Column Vertical Panels Rail (1 row vertically) */}
+      <div className="flex h-full w-[48px] shrink-0 flex-col items-center overflow-y-auto bg-[var(--panel)] px-1 py-2.5">
+        <div className="mb-2 text-center text-[8px] font-bold uppercase tracking-widest text-[var(--panel-muted)]/70">
+          Panels
         </div>
-
-        {/* Studio Panel Switchers (Bottom of Photoshop Rail) */}
-        <div className="mt-3 border-t border-white/10 pt-2.5">
-          <div className="mb-1.5 text-center text-[8.5px] font-bold uppercase tracking-widest text-[var(--panel-muted)]/70">
-            Panels
-          </div>
-          <div className="grid grid-cols-2 gap-1">
-            {panelTabs.map((t) => {
-              const Icon = t.icon;
-              const active = drawerOpen && drawerTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => handlePanelClick(t.id)}
-                  title={t.label}
-                  aria-label={t.label}
-                  className={`flex h-8 w-8 items-center justify-center rounded-[8px] transition-colors ${
-                    active
-                      ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                      : 'text-[var(--panel-muted)] hover:bg-[var(--panel-2)] hover:text-white'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex flex-col items-center gap-1">
+          {panelTabs.map((t) => {
+            const Icon = t.icon;
+            const active = drawerOpen && drawerTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => handlePanelClick(t.id)}
+                title={t.label}
+                aria-label={t.label}
+                className={`flex h-8 w-8 items-center justify-center rounded-[8px] transition-colors ${
+                  active
+                    ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                    : 'text-[var(--panel-muted)] hover:bg-[var(--panel-2)] hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </button>
+            );
+          })}
         </div>
       </div>
 

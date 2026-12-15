@@ -23,7 +23,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { TemplateCategory } from '../../core/document/schema';
+import type { ComponentType, TemplateCategory } from '../../core/document/schema';
 import { isSupabaseConfigured } from '../../services/supabaseClient';
 import { repository } from '../../services/repository';
 import { downloadMendaraaTemplateJson } from '../../core/templates/templateExport';
@@ -32,7 +32,7 @@ import { FontLoader } from '../../components/renderer/FontLoader';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { SlidingPillGroup } from '../../components/ui/SlidingPillGroup';
 import { useEditorStore } from './editorStore';
-import { LeftSidebar } from './LeftSidebar';
+import { LeftSidebar, TopToolsBar } from './LeftSidebar';
 import { CanvasWorkspace } from './CanvasWorkspace';
 import { RightPreviewSidebar } from './RightPreviewSidebar';
 import { AnimationTimeline } from './AnimationTimeline';
@@ -67,6 +67,8 @@ export function EditorPage() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [activeTopTool, setActiveTopTool] = useState<ComponentType | null>(null);
+  const [toolRequest, setToolRequest] = useState<{ type: ComponentType; seq: number } | null>(null);
   const [saveTplOpen, setSaveTplOpen] = useState(false);
   const [tplName, setTplName] = useState('');
   const [tplCat, setTplCat] = useState<TemplateCategory>('custom');
@@ -635,9 +637,20 @@ export function EditorPage() {
         </div>
       </header>
 
+      {/* Horizontal Single-Row Tools Strip */}
+      <TopToolsBar
+        activeTool={activeTopTool}
+        onSelectTool={(type) =>
+          setToolRequest((prev) => ({ type, seq: (prev?.seq ?? 0) + 1 }))
+        }
+      />
+
       {/* Main 3-Column Editor Workspace */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <LeftSidebar />
+        <LeftSidebar
+          externalToolRequest={toolRequest}
+          onActiveToolChange={setActiveTopTool}
+        />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <CanvasWorkspace />
           <AnimationTimeline />
