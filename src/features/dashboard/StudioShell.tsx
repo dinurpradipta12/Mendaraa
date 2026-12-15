@@ -117,7 +117,12 @@ export function StudioLayout() {
   const navItems = [
     { to: '/dashboard', label: 'Overview', icon: FolderKanban, match: '/dashboard' },
     { to: '/templates', label: 'Templates', icon: LayoutTemplate, match: '/templates' },
-    { to: '/editor/new', label: 'Editor', icon: Paintbrush, match: '/editor' },
+    {
+      to: resolvedProjectId ? `/editor/${resolvedProjectId}` : '/editor',
+      label: 'Editor',
+      icon: Paintbrush,
+      match: '/editor',
+    },
     {
       to: resolvedProjectId ? `/projects/${resolvedProjectId}/guests` : '/dashboard',
       label: 'Guests',

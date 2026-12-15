@@ -57,6 +57,40 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+function LatestOrNewEditorRoute() {
+  const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
+  const startedRef = useRef(false);
+
+  useEffect(() => {
+    if (!user || startedRef.current) return;
+    startedRef.current = true;
+    repository
+      .listProjects(user)
+      .then(async (projects) => {
+        if (projects.length > 0) {
+          navigate(`/editor/${projects[0].id}`, { replace: true });
+          return;
+        }
+        const created = await repository.createProject(user, {
+          name: 'Untitled Invitation',
+          eventType: 'custom',
+          template: null,
+        });
+        navigate(`/editor/${created.id}`, { replace: true });
+      })
+      .catch(() => {
+        navigate('/dashboard', { replace: true });
+      });
+  }, [user, navigate]);
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] text-xs font-medium text-[var(--muted)]">
+      Opening editor...
+    </div>
+  );
+}
+
 function NewBlankEditorRoute() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
@@ -140,6 +174,14 @@ export function App() {
             </Route>
 
             {/* Full-Screen Visual Editor */}
+            <Route
+              path="/editor"
+              element={
+                <RequireAuth>
+                  <LatestOrNewEditorRoute />
+                </RequireAuth>
+              }
+            />
             <Route
               path="/editor/new"
               element={
