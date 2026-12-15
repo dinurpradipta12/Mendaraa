@@ -4,6 +4,7 @@ import {
   ChevronUp,
   Diamond,
   Film,
+  GripHorizontal,
   Pause,
   Play,
   Plus,
@@ -42,6 +43,14 @@ export function AnimationTimeline() {
   } = useEditorStore();
 
   const [expanded, setExpanded] = useState(true);
+  const [timelineHeight, setTimelineHeight] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('mendaraa_timeline_h'));
+      return Number.isFinite(saved) && saved >= 76 && saved <= 460 ? saved : 160;
+    } catch {
+      return 160;
+    }
+  });
   const [timelineSpanMs, setTimelineSpanMs] = useState(5000);
   const [playheadMs, setPlayheadMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -270,11 +279,55 @@ export function AnimationTimeline() {
     window.addEventListener('pointerup', onUp);
   };
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('mendaraa_timeline_h', String(timelineHeight));
+    } catch {
+      // ignore
+    }
+  }, [timelineHeight]);
+
+  const startResizeHeight = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = expanded ? timelineHeight : 76;
+    if (!expanded) setExpanded(true);
+
+    const onMove = (ev: PointerEvent) => {
+      const delta = startY - ev.clientY;
+      const nextH = Math.max(76, Math.min(460, Math.round(startH + delta)));
+      setTimelineHeight(nextH);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
   const secondsCount = Math.round(timelineSpanMs / 1000);
   const playheadPct = Math.min(100, Math.max(0, (playheadMs / timelineSpanMs) * 100));
 
   return (
-    <div className="border-t border-[var(--line)] bg-[var(--card)] text-xs text-[var(--ink)]">
+    <div className="relative flex shrink-0 flex-col border-t border-[var(--line)] bg-[var(--card)] text-xs text-[var(--ink)]">
+      {/* Top Edge Drag-to-Resize Handle (same ergonomics as Right Preview Sidebar) */}
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize animation timeline height"
+        title="Drag atas/bawah untuk ubah tinggi Animation Tracks (double-click untuk reset)"
+        onPointerDown={startResizeHeight}
+        onDoubleClick={() => {
+          setExpanded(true);
+          setTimelineHeight(160);
+        }}
+        className="group absolute -top-1.5 inset-x-0 z-20 flex h-3 cursor-row-resize items-center justify-center transition-colors hover:bg-[var(--accent)]/15"
+      >
+        <span className="flex h-2.5 w-10 items-center justify-center rounded-full bg-[var(--card)]/90 opacity-60 shadow-2xs ring-1 ring-[var(--line)] transition-all group-hover:opacity-100 group-hover:ring-[var(--accent)]">
+          <GripHorizontal className="h-3 w-3 text-[var(--muted)] group-hover:text-[var(--accent)]" />
+        </span>
+      </div>
       {/* Transport & Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
         <div className="flex items-center gap-2">
@@ -412,11 +465,14 @@ export function AnimationTimeline() {
         </div>
       </div>
 
-      {/* Full-Width Multi-Track Sequencer */}
+      {/* Full-Width Multi-Track Sequencer (resizable height) */}
       {expanded && (
-        <div className="max-h-48 overflow-y-auto border-t border-[var(--line)] px-3 py-2.5">
-          {/* Scrubbable Time Ruler */}
-          <div className="mb-1.5 flex items-center">
+        <div
+          style={{ height: timelineHeight }}
+          className="overflow-y-auto border-t border-[var(--line)] px-3 pb-2.5"
+        >
+          {/* Sticky Scrubbable Time Ruler */}
+          <div className="sticky top-0 z-10 mb-1.5 flex items-center bg-[var(--card)] pt-2 pb-1">
             <div className="w-40 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
               Layer / Effect
             </div>
