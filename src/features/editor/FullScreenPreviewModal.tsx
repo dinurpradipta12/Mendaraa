@@ -1,0 +1,305 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Monitor,
+  RotateCcw,
+  Smartphone,
+  Tablet,
+  User,
+  X,
+} from 'lucide-react';
+import type { Breakpoint, InvitationDocument } from '../../core/document/schema';
+import { PageRenderer } from '../../components/renderer/PageRenderer';
+import { SlidingPillGroup } from '../../components/ui/SlidingPillGroup';
+
+export type PreviewViewportMode =
+  | 'desktop'
+  | 'tablet-p'
+  | 'tablet-l'
+  | 'mobile-p'
+  | 'mobile-l';
+
+interface FullScreenPreviewModalProps {
+  open: boolean;
+  onClose: () => void;
+  document: InvitationDocument;
+  initialMode?: PreviewViewportMode;
+}
+
+const VIEWPORT_CONFIG: Record<
+  PreviewViewportMode,
+  {
+    label: string;
+    breakpoint: Breakpoint;
+    frameWidth: number | 'full';
+    frameHeight?: number;
+  }
+> = {
+  desktop: {
+    label: 'Desktop',
+    breakpoint: 'desktop',
+    frameWidth: 'full',
+  },
+  'tablet-l': {
+    label: 'Tablet L',
+    breakpoint: 'tablet',
+    frameWidth: 1024,
+  },
+  'tablet-p': {
+    label: 'Tablet P',
+    breakpoint: 'tablet',
+    frameWidth: 768,
+  },
+  'mobile-l': {
+    label: 'Mobile L',
+    breakpoint: 'mobile',
+    frameWidth: 667,
+  },
+  'mobile-p': {
+    label: 'Mobile P',
+    breakpoint: 'mobile',
+    frameWidth: 390,
+  },
+};
+
+export function FullScreenPreviewModal({
+  open,
+  onClose,
+  document: doc,
+  initialMode = 'desktop',
+}: FullScreenPreviewModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [mode, setMode] = useState<PreviewViewportMode>(initialMode);
+  const [viewportWidth, setViewportWidth] = useState(
+    typeof window !== 'undefined' ? window.innerWidth : 1440
+  );
+  const [guestName, setGuestName] = useState('Budi Santoso');
+  const [replayKey, setReplayKey] = useState(0);
+
+  useEffect(() => {
+    if (open) {
+      setMode(initialMode);
+    }
+  }, [open, initialMode]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      dialog.showModal();
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const syncWidth = () => setViewportWidth(window.innerWidth);
+    syncWidth();
+    window.addEventListener('resize', syncWidth);
+    return () => window.removeEventListener('resize', syncWidth);
+  }, [open]);
+
+  if (!open) return null;
+
+  const cfg = VIEWPORT_CONFIG[mode];
+  const isFullDesktop = cfg.frameWidth === 'full';
+  const targetViewportW =
+    cfg.frameWidth === 'full'
+      ? viewportWidth
+      : Math.min(cfg.frameWidth, Math.max(320, viewportWidth - 48));
+
+  const handleNavigatePage = (pageIndex: number) => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const el = container.querySelector<HTMLElement>(`[data-preview-section="${pageIndex}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      className="fixed inset-0 m-0 h-screen max-h-none w-screen max-w-none overflow-hidden border-0 bg-[var(--panel)] p-0 text-white backdrop:bg-black/75"
+    >
+      <div className="flex h-screen w-screen flex-col overflow-hidden">
+        {/* Top Preview Control Bar */}
+        <header className="flex h-13 shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[var(--panel)] px-4">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="inline-flex h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+            <span className="truncate text-xs font-semibold text-white">
+              Live Preview · {doc.name}
+            </span>
+            <span className="hidden rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-[var(--panel-muted)] lg:inline">
+              {isFullDesktop ? `Full Desktop (${viewportWidth}px)` : `${cfg.label} (${targetViewportW}px)`}
+            </span>
+          </div>
+
+          {/* Device Viewport Switcher */}
+          <SlidingPillGroup
+            ariaLabel="Pilih tampilan perangkat preview"
+            value={mode}
+            onChange={(next) => {
+              setMode(next);
+              scrollContainerRef.current?.scrollTo({ top: 0 });
+            }}
+            variant="dark-track"
+            size="sm"
+            options={[
+              {
+                value: 'desktop',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Monitor className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Desktop</span>
+                  </span>
+                ),
+                ariaLabel: 'Desktop Fullscreen',
+                title: 'Desktop Fullscreen',
+              },
+              {
+                value: 'tablet-l',
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    <Tablet className="h-3.5 w-3.5 rotate-90" />
+                    <span className="hidden xl:inline">Tablet L</span>
+                  </span>
+                ),
+                ariaLabel: 'Tablet Landscape',
+                title: 'Tablet Landscape (1024px)',
+              },
+              {
+                value: 'tablet-p',
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    <Tablet className="h-3.5 w-3.5" />
+                    <span className="hidden xl:inline">Tablet P</span>
+                  </span>
+                ),
+                ariaLabel: 'Tablet Portrait',
+                title: 'Tablet Portrait (768px)',
+              },
+              {
+                value: 'mobile-l',
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    <Smartphone className="h-3.5 w-3.5 rotate-90" />
+                    <span className="hidden xl:inline">Mobile L</span>
+                  </span>
+                ),
+                ariaLabel: 'Mobile Landscape',
+                title: 'Mobile Landscape (667px)',
+              },
+              {
+                value: 'mobile-p',
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    <Smartphone className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Mobile</span>
+                  </span>
+                ),
+                ariaLabel: 'Mobile Portrait',
+                title: 'Mobile Portrait (390px)',
+              },
+            ]}
+          />
+
+          {/* Right Controls: Guest Preview Name, Replay, Close */}
+          <div className="flex items-center gap-2">
+            <label className="hidden items-center gap-1.5 rounded-full bg-[var(--panel-2)] px-2.5 py-1 text-[11px] text-[var(--panel-muted)] md:flex">
+              <User className="h-3 w-3 shrink-0" />
+              <input
+                type="text"
+                aria-label="Nama tamu preview"
+                value={guestName}
+                onChange={(e) => setGuestName(e.target.value)}
+                placeholder="Nama tamu..."
+                className="w-24 bg-transparent text-[11px] font-medium text-white outline-none placeholder:text-white/40"
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={() => {
+                setReplayKey((k) => k + 1);
+                scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              title="Ulangi animasi dari atas"
+              className="inline-flex h-8 items-center gap-1 rounded-full bg-[var(--panel-2)] px-3 text-xs font-semibold text-white transition-all hover:bg-[var(--panel-3)] active:scale-95"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Replay</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              title="Tutup Preview (Esc)"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 text-xs font-semibold text-[var(--accent-ink)] transition-all hover:bg-[var(--accent-hi)] active:scale-95"
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>Tutup</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Continuous Website Viewport (No Slide Gaps!) */}
+        <div
+          ref={scrollContainerRef}
+          className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${
+            isFullDesktop ? '' : 'flex justify-center bg-[#141821] px-4 py-6'
+          }`}
+          style={{
+            backgroundColor: isFullDesktop ? doc.theme.backgroundColor : undefined,
+          }}
+        >
+          <div
+            key={`${mode}-${replayKey}`}
+            className={
+              isFullDesktop
+                ? 'flex w-full flex-col items-center'
+                : 'h-fit overflow-hidden rounded-[28px] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.65)] ring-1 ring-white/15'
+            }
+            style={{
+              width: isFullDesktop ? '100%' : targetViewportW,
+              backgroundColor: doc.theme.backgroundColor,
+            }}
+          >
+            {doc.pages.map((page, idx) => {
+              const pageW = Math.max(1, page.canvas[cfg.breakpoint].width);
+              const scale = targetViewportW / pageW;
+              return (
+                <div
+                  key={page.id}
+                  data-preview-section={idx}
+                  className="w-full shrink-0"
+                  style={{ width: targetViewportW }}
+                >
+                  <PageRenderer
+                    page={page}
+                    theme={doc.theme}
+                    breakpoint={cfg.breakpoint}
+                    mode="preview"
+                    scale={scale}
+                    seamless
+                    onNavigatePage={handleNavigatePage}
+                    guest={{
+                      displayName: guestName.trim() || 'Budi Santoso',
+                      groupName: 'Family',
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </dialog>
+  );
+}

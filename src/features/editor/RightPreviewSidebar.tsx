@@ -1,0 +1,1118 @@
+import { useEffect, useState } from 'react';
+import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  GripHorizontal,
+  Monitor,
+  RotateCcw,
+  Smartphone,
+  Tablet,
+} from 'lucide-react';
+import type { Breakpoint, ComponentStyle, InvitationPage } from '../../core/document/schema';
+import { getPageContentBounds, resolveFrame } from '../../core/document/defaults';
+import { PageRenderer } from '../../components/renderer/PageRenderer';
+import { SlidingPillGroup } from '../../components/ui/SlidingPillGroup';
+import { useEditorStore } from './editorStore';
+
+type QuickDockTab = 'transform' | 'effects' | 'palette';
+
+const SHADOW_PRESETS: Array<{ label: string; value: string | undefined }> = [
+  { label: 'None', value: undefined },
+  { label: 'Soft', value: '0 8px 24px -6px rgba(15, 24, 42, 0.16)' },
+  { label: 'Elevated', value: '0 20px 44px -12px rgba(15, 24, 42, 0.28)' },
+  { label: 'Glow', value: '0 0 28px rgba(198, 165, 107, 0.45)' },
+];
+
+type PreviewPresetId =
+  | 'mobile-portrait'
+  | 'mobile-landscape'
+  | 'tablet-portrait'
+  | 'tablet-landscape'
+  | 'desktop';
+
+interface PreviewPreset {
+  id: PreviewPresetId;
+  label: string;
+  breakpoint: Breakpoint;
+  frameWidth: number;
+  frameHeight: number;
+  deviceKind: 'phone-portrait' | 'phone-landscape' | 'tablet-portrait' | 'tablet-landscape' | 'desktop';
+}
+
+const PREVIEW_PRESETS: PreviewPreset[] = [
+  {
+    id: 'mobile-portrait',
+    label: 'Mobile Portrait',
+    breakpoint: 'mobile',
+    frameWidth: 390,
+    frameHeight: 780,
+    deviceKind: 'phone-portrait',
+  },
+  {
+    id: 'mobile-landscape',
+    label: 'Mobile Landscape',
+    breakpoint: 'tablet',
+    frameWidth: 780,
+    frameHeight: 390,
+    deviceKind: 'phone-landscape',
+  },
+  {
+    id: 'tablet-portrait',
+    label: 'Tablet Portrait',
+    breakpoint: 'tablet',
+    frameWidth: 768,
+    frameHeight: 1024,
+    deviceKind: 'tablet-portrait',
+  },
+  {
+    id: 'tablet-landscape',
+    label: 'Tablet Landscape',
+    breakpoint: 'desktop',
+    frameWidth: 1024,
+    frameHeight: 768,
+    deviceKind: 'tablet-landscape',
+  },
+  {
+    id: 'desktop',
+    label: 'Desktop Monitor',
+    breakpoint: 'desktop',
+    frameWidth: 1024,
+    frameHeight: 760,
+    deviceKind: 'desktop',
+  },
+];
+
+/**
+ * Adapts the master Desktop canvas composition responsively to fill any target device screen
+ * (Mobile Portrait, Mobile Landscape, Tablet Portrait, Tablet Landscape, Desktop)
+ * while preserving exact relative spacing, monogram overlaps, padding, and typography proportions.
+ */
+function adaptPageToDeviceScreen(
+  page: InvitationPage,
+  targetW: number,
+  targetH: number
+): InvitationPage {
+  const srcDims = page.canvas.desktop;
+  const srcW = Math.max(1, srcDims.width);
+  const srcH = Math.max(1, srcDims.height);
+  const bounds = getPageContentBounds(page);
+
+  // Scale based on the actual content bounding box (not empty side margins) so mobile/tablet stay crisp & generous
+  const padX = Math.min(48, Math.round(targetW * 0.1));
+  const padY = Math.min(64, Math.round(targetH * 0.1));
+  const uniformScale = Math.min(
+    1,
+    (targetW - padX) / Math.max(1, bounds.width),
+    (targetH - padY) / Math.max(1, bounds.height)
+  );
+  const dstCx = targetW / 2;
+  const dstCy = targetH / 2;
+
+  const adaptedComponents = page.components.map((cmp) => {
+    const src = resolveFrame(cmp.layout, 'desktop', page.canvas, bounds);
+    const isFullWidth = src.width >= srcW * 0.92;
+    const isFullHeight = src.height >= srcH * 0.92;
+
+    const elCx = src.x + src.width / 2;
+    const elCy = src.y + src.height / 2;
+
+    const w = isFullWidth ? targetW : Math.max(16, Math.round(src.width * uniformScale));
+    const h = isFullHeight ? targetH : Math.max(8, Math.round(src.height * uniformScale));
+
+    const x = isFullWidth ? 0 : Math.round(dstCx + (elCx - bounds.cx) * uniformScale - w / 2);
+    const y = isFullHeight ? 0 : Math.round(dstCy + (elCy - bounds.cy) * uniformScale - h / 2);
+
+    const adaptedFrame = {
+      ...src,
+      x,
+      y,
+      width: w,
+      height: h,
+    };
+
+    const typo = cmp.style.typography;
+    const srcFontSize = typo?.fontSize;
+    const scaledPadding = Math.round(cmp.style.padding * uniformScale);
+
+    const adaptedStyle = {
+      ...cmp.style,
+      padding: scaledPadding,
+      typography:
+        typo && srcFontSize
+          ? {
+              ...typo,
+              fontSize: Math.max(8, Math.round(srcFontSize * uniformScale)),
+              letterSpacing: Number((typo.letterSpacing * uniformScale).toFixed(2)),
+              tabletFontSize: undefined,
+              mobileFontSize: undefined,
+            }
+          : typo,
+    };
+
+    return {
+      ...cmp,
+      layout: {
+        desktop: adaptedFrame,
+        tablet: adaptedFrame,
+        mobile: adaptedFrame,
+      },
+      style: adaptedStyle,
+    };
+  });
+
+  return {
+    ...page,
+    canvas: {
+      desktop: { width: targetW, height: targetH },
+      tablet: { width: targetW, height: targetH },
+      mobile: { width: targetW, height: targetH },
+    },
+    components: adaptedComponents,
+  };
+}
+
+/**
+ * Collapsible Right Live Multi-Device Preview Sidebar with icon-only switcher
+ * and realistic metallic hardware device mockups (iPhone Pro, iPad Pro, Studio Display).
+ */
+export function RightPreviewSidebar() {
+  const {
+    document,
+    activePageId,
+    breakpoint,
+    selectedIds,
+    pageTransitionPlayKey,
+    setActivePage,
+    updateComponent,
+    updateComponentFrame,
+    alignSelected,
+    updatePageBackground,
+    applyTheme,
+  } = useEditorStore();
+  const [open, setOpen] = useState(true);
+  const [presetId, setPresetId] = useState<PreviewPresetId>('mobile-portrait');
+  const [dockTab, setDockTab] = useState<QuickDockTab>('transform');
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('mendaraa_right_sidebar_w'));
+      return Number.isFinite(saved) && saved >= 290 && saved <= 540 ? saved : 344;
+    } catch {
+      return 344;
+    }
+  });
+  const [previewHeight, setPreviewHeight] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('mendaraa_right_preview_h'));
+      return Number.isFinite(saved) && saved >= 200 && saved <= 640 ? saved : 440;
+    } catch {
+      return 440;
+    }
+  });
+  const [cardsSwapped, setCardsSwapped] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('mendaraa_right_cards_swapped') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mendaraa_right_sidebar_w', String(sidebarWidth));
+      localStorage.setItem('mendaraa_right_preview_h', String(previewHeight));
+      localStorage.setItem('mendaraa_right_cards_swapped', cardsSwapped ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [sidebarWidth, previewHeight, cardsSwapped]);
+
+  const startResizeWidth = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = sidebarWidth;
+    const onMove = (ev: PointerEvent) => {
+      const nextW = Math.max(290, Math.min(540, Math.round(startW + (startX - ev.clientX))));
+      setSidebarWidth(nextW);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const startResizeSplit = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = previewHeight;
+    const dir = cardsSwapped ? -1 : 1;
+    const onMove = (ev: PointerEvent) => {
+      const delta = (ev.clientY - startY) * dir;
+      const nextH = Math.max(200, Math.min(640, Math.round(startH + delta)));
+      setPreviewHeight(nextH);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  if (!document) return null;
+  const activePage = document.pages.find((p) => p.id === activePageId) ?? document.pages[0];
+  if (!activePage) return null;
+
+  const selectedComp =
+    selectedIds.length === 1
+      ? activePage.components.find((c) => c.id === selectedIds[0]) ?? null
+      : null;
+  const selectedFrame = selectedComp
+    ? resolveFrame(selectedComp.layout, breakpoint, activePage.canvas)
+    : null;
+
+  const updateSelectedStyle = (patch: Partial<ComponentStyle>) => {
+    if (!selectedComp) return;
+    updateComponent(selectedComp.id, (c) => ({
+      ...c,
+      style: { ...c.style, ...patch },
+    }));
+  };
+
+  const applySwatchColor = (hex: string) => {
+    if (!selectedComp) {
+      updatePageBackground({ type: 'color', color: hex });
+      return;
+    }
+    if (
+      selectedComp.type === 'text' ||
+      selectedComp.type === 'icon' ||
+      selectedComp.type === 'divider' ||
+      (selectedComp.type === 'shape' &&
+        (selectedComp.props.shapeKind === 'vector-asset' ||
+          selectedComp.props.shapeKind === 'iconify-svg' ||
+          selectedComp.props.shapeKind === 'decorative-graphic'))
+    ) {
+      updateSelectedStyle({ color: hex });
+    } else {
+      updateSelectedStyle({ backgroundColor: hex });
+    }
+  };
+
+  const preset = PREVIEW_PRESETS.find((p) => p.id === presetId) ?? PREVIEW_PRESETS[0];
+  // Dynamically fit the mockup inside BOTH the resized sidebarWidth and resized previewHeight!
+  const availW = Math.max(180, sidebarWidth - 68);
+  const availH = Math.max(140, previewHeight - 46);
+  const maxInnerWidth =
+    preset.deviceKind === 'phone-portrait'
+      ? Math.min(availW, Math.round(availH * 0.5))
+      : preset.deviceKind === 'tablet-portrait'
+        ? Math.min(availW, Math.round(availH * 0.75))
+        : availW;
+
+  const scale = Math.min(1, maxInnerWidth / preset.frameWidth, availH / preset.frameHeight);
+  const viewportW = Math.max(110, Math.round(preset.frameWidth * scale));
+  const viewportH = Math.max(120, Math.round(preset.frameHeight * scale));
+  const targetLogicalH = Math.round(viewportH / scale);
+
+  // Always adapt cleanly from the master Desktop layout so all 5 device mockups stay 100% consistent
+  const adaptedPage = adaptPageToDeviceScreen(
+    activePage,
+    preset.frameWidth,
+    targetLogicalH
+  );
+
+  const activeIndex = Math.max(
+    0,
+    document.pages.findIndex((p) => p.id === activePage.id)
+  );
+  const transitionClass =
+    activePage.transition !== 'none' ? `page-transition-${activePage.transition}` : '';
+  const transitionStyle = {
+    '--page-tr-dur': `${activePage.transitionDurationMs ?? 520}ms`,
+    '--page-tr-delay': `${activePage.transitionDelayMs ?? 0}ms`,
+    '--page-tr-ease': activePage.transitionEasing ?? 'cubic-bezier(0.22, 1, 0.36, 1)',
+  } as React.CSSProperties;
+
+  const renderScreen = (radius: number) => (
+    <div
+      className="relative overflow-y-auto overflow-x-hidden"
+      style={{
+        width: viewportW,
+        height: viewportH,
+        borderRadius: radius,
+        backgroundColor:
+          activePage.background.type === 'color'
+            ? activePage.background.color
+            : document.theme.backgroundColor,
+      }}
+    >
+      <div
+        key={`${activePage.id}-${activePage.transition}-${pageTransitionPlayKey}`}
+        className={transitionClass}
+        style={transitionStyle}
+      >
+        <PageRenderer
+          page={adaptedPage}
+          theme={document.theme}
+          breakpoint="desktop"
+          mode="preview"
+          scale={scale}
+          guest={{ displayName: 'Budi Santoso', groupName: 'Family' }}
+          onNavigatePage={(idx) => {
+            const target = document.pages[idx];
+            if (target) setActivePage(target.id);
+          }}
+        />
+      </div>
+      {/* Subtle glass reflection sheen */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'linear-gradient(135deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0) 36%)',
+        }}
+      />
+    </div>
+  );
+
+  return (
+    <aside className="relative flex h-full shrink-0 border-l border-[var(--line)] bg-[var(--card)]">
+      {/* Left Edge Width Resize Handle */}
+      {open && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize right sidebar width"
+          title="Drag kiri/kanan untuk ubah lebar panel"
+          onPointerDown={startResizeWidth}
+          className="absolute -left-1 top-0 bottom-0 z-20 w-2 cursor-col-resize transition-colors hover:bg-[var(--accent)]/40"
+        />
+      )}
+
+      {/* Edge Toggle Handle */}
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label={open ? 'Hide device preview' : 'Show device preview'}
+        title={open ? 'Hide device preview' : 'Show device preview'}
+        className="absolute -left-5 top-1/2 z-20 flex h-14 w-5 -translate-y-1/2 items-center justify-center rounded-l-lg border border-r-0 border-[var(--line-2)] bg-[var(--card)] text-[var(--muted)] shadow-sm transition-colors hover:bg-[var(--card-2)] hover:text-[var(--ink)]"
+      >
+        {open ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
+      </button>
+
+      {/* Smooth Collapsible & Resizable Preview Panel */}
+      <div
+        aria-hidden={!open}
+        style={{ width: open ? sidebarWidth : 0 }}
+        className={`h-full overflow-hidden transition-[opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          open ? 'opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+      >
+        <div
+          style={{ width: sidebarWidth }}
+          className={`flex h-full flex-col p-3 text-xs transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            open ? 'translate-x-0' : 'translate-x-3'
+          }`}
+        >
+          {/* Icon-only Sliding Pill Device Switcher + Card Reorder Button */}
+          <div className="flex shrink-0 items-center gap-1.5 pb-2.5">
+            <div className="min-w-0 flex-1">
+              <SlidingPillGroup
+                ariaLabel="Device mockup preview"
+                value={presetId}
+                onChange={setPresetId}
+                variant="accent"
+                size="sm"
+                fullWidth
+                options={[
+                  {
+                    value: 'mobile-portrait',
+                    label: <Smartphone className="h-4 w-4" />,
+                    ariaLabel: 'Mobile Portrait',
+                    title: 'Mobile Portrait (390 × 780)',
+                  },
+                  {
+                    value: 'mobile-landscape',
+                    label: <Smartphone className="h-4 w-4 rotate-90" />,
+                    ariaLabel: 'Mobile Landscape',
+                    title: 'Mobile Landscape (780 × 390)',
+                  },
+                  {
+                    value: 'tablet-portrait',
+                    label: <Tablet className="h-4 w-4" />,
+                    ariaLabel: 'Tablet Portrait',
+                    title: 'Tablet Portrait (768 × 1024)',
+                  },
+                  {
+                    value: 'tablet-landscape',
+                    label: <Tablet className="h-4 w-4 rotate-90" />,
+                    ariaLabel: 'Tablet Landscape',
+                    title: 'Tablet Landscape (1024 × 768)',
+                  },
+                  {
+                    value: 'desktop',
+                    label: <Monitor className="h-4 w-4" />,
+                    ariaLabel: 'Desktop Monitor',
+                    title: 'Desktop (1024 × 760)',
+                  },
+                ]}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setCardsSwapped((v) => !v)}
+              title="Tukar posisi atas/bawah Card Preview & Controls"
+              aria-label="Swap Preview and Controls cards"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--card-2)] text-[var(--muted)] transition hover:border-[var(--accent)] hover:text-[var(--ink)]"
+            >
+              <ArrowUpDown className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* Resizable Two-Card Stack (can be dragged to resize & swapped top/bottom) */}
+          <div className={`flex min-h-0 flex-1 ${cardsSwapped ? 'flex-col-reverse' : 'flex-col'}`}>
+            {/* CARD 1: Studio Stage with Realistic Hardware Mockups */}
+            <div
+              style={{ height: previewHeight }}
+              className="flex shrink-0 flex-col items-center justify-center overflow-hidden rounded-[16px] px-3 py-2"
+            >
+              <div
+                className="flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-[16px] p-2"
+                style={{
+                  background:
+                    'radial-gradient(circle at 50% 35%, rgba(255,255,255,0.85) 0%, var(--bg) 78%)',
+                  boxShadow: 'inset 0 0 0 1px var(--line)',
+                }}
+              >
+            {/* 1. Realistic Titanium Smartphone Portrait */}
+            {preset.deviceKind === 'phone-portrait' && (
+              <div className="relative">
+                {/* Physical Side Hardware Buttons */}
+                <span className="absolute -left-[3px] top-16 h-5 w-[3px] rounded-l bg-[#525866]" />
+                <span className="absolute -left-[3px] top-24 h-9 w-[3px] rounded-l bg-[#525866]" />
+                <span className="absolute -left-[3px] top-36 h-9 w-[3px] rounded-l bg-[#525866]" />
+                <span className="absolute -right-[3px] top-28 h-12 w-[3px] rounded-r bg-[#525866]" />
+
+                {/* Brushed Titanium Outer Frame */}
+                <div
+                  className="rounded-[38px] p-[3px]"
+                  style={{
+                    background:
+                      'linear-gradient(145deg, #687080 0%, #242933 30%, #4b5260 65%, #1a1e26 100%)',
+                    boxShadow:
+                      '0 28px 50px -18px rgba(15, 24, 42, 0.45), 0 6px 14px -6px rgba(15, 24, 42, 0.25)',
+                  }}
+                >
+                  {/* Glossy Inner Black Glass Bezel */}
+                  <div className="relative rounded-[35px] bg-[#0b0d11] p-[8px]">
+                    {/* Dynamic Island + Camera Lens Reflection */}
+                    <div className="pointer-events-none absolute left-1/2 top-[14px] z-20 flex h-[16px] w-[64px] -translate-x-1/2 items-center justify-end rounded-full bg-black px-2 shadow-inner">
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{
+                          background:
+                            'radial-gradient(circle at 35% 35%, #4f7cff 0%, #101b3d 55%, #000 100%)',
+                        }}
+                      />
+                    </div>
+
+                    {renderScreen(28)}
+
+                    {/* Bottom Home Indicator Bar */}
+                    <span className="pointer-events-none absolute bottom-[13px] left-1/2 z-20 h-[3px] w-20 -translate-x-1/2 rounded-full bg-black/35" />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 2. Realistic Titanium Smartphone Landscape */}
+            {preset.deviceKind === 'phone-landscape' && (
+              <div className="relative">
+                {/* Top/Bottom Hardware Buttons */}
+                <span className="absolute -top-[3px] left-16 h-[3px] w-7 rounded-t bg-[#525866]" />
+                <span className="absolute -top-[3px] left-26 h-[3px] w-7 rounded-t bg-[#525866]" />
+                <span className="absolute -bottom-[3px] left-20 h-[3px] w-10 rounded-b bg-[#525866]" />
+
+                <div
+                  className="rounded-[28px] p-[3px]"
+                  style={{
+                    background:
+                      'linear-gradient(145deg, #687080 0%, #242933 35%, #4b5260 70%, #1a1e26 100%)',
+                    boxShadow:
+                      '0 24px 44px -16px rgba(15, 24, 42, 0.45), 0 6px 14px -6px rgba(15, 24, 42, 0.25)',
+                  }}
+                >
+                  <div className="relative rounded-[25px] bg-[#0b0d11] p-[7px]">
+                    {/* Side Dynamic Island */}
+                    <div className="pointer-events-none absolute left-[12px] top-1/2 z-20 flex h-[48px] w-[13px] -translate-y-1/2 flex-col items-center justify-end rounded-full bg-black py-1.5">
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{
+                          background:
+                            'radial-gradient(circle at 35% 35%, #4f7cff 0%, #101b3d 60%, #000 100%)',
+                        }}
+                      />
+                    </div>
+                    {renderScreen(19)}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 3. Realistic Space Black Tablet Portrait */}
+            {preset.deviceKind === 'tablet-portrait' && (
+              <div
+                className="rounded-[24px] p-[3px]"
+                style={{
+                  background:
+                    'linear-gradient(145deg, #757c8a 0%, #232832 40%, #525968 75%, #181c24 100%)',
+                  boxShadow:
+                    '0 28px 52px -18px rgba(15, 24, 42, 0.42), 0 6px 14px -6px rgba(15, 24, 42, 0.22)',
+                }}
+              >
+                <div className="relative rounded-[21px] bg-[#0d1015] p-[11px]">
+                  {/* Front Camera Sensor */}
+                  <span
+                    className="pointer-events-none absolute left-1/2 top-[4px] h-[4px] w-[4px] -translate-x-1/2 rounded-full"
+                    style={{
+                      background: 'radial-gradient(circle, #4f7cff 0%, #111827 70%)',
+                    }}
+                  />
+                  {renderScreen(10)}
+                </div>
+              </div>
+            )}
+
+            {/* 4. Realistic Space Black Tablet Landscape */}
+            {preset.deviceKind === 'tablet-landscape' && (
+              <div
+                className="rounded-[20px] p-[3px]"
+                style={{
+                  background:
+                    'linear-gradient(145deg, #757c8a 0%, #232832 40%, #525968 75%, #181c24 100%)',
+                  boxShadow:
+                    '0 24px 48px -16px rgba(15, 24, 42, 0.42), 0 6px 14px -6px rgba(15, 24, 42, 0.22)',
+                }}
+              >
+                <div className="relative rounded-[17px] bg-[#0d1015] p-[10px]">
+                  <span
+                    className="pointer-events-none absolute left-1/2 top-[4px] h-[4px] w-[4px] -translate-x-1/2 rounded-full"
+                    style={{
+                      background: 'radial-gradient(circle, #4f7cff 0%, #111827 70%)',
+                    }}
+                  />
+                  {renderScreen(8)}
+                </div>
+              </div>
+            )}
+
+            {/* 5. Realistic Aluminum Studio Display Desktop Monitor */}
+            {preset.deviceKind === 'desktop' && (
+              <div className="flex flex-col items-center">
+                {/* Aluminum Outer Rim */}
+                <div
+                  className="rounded-[14px] p-[2.5px]"
+                  style={{
+                    background:
+                      'linear-gradient(155deg, #d6dae2 0%, #7d8594 45%, #b6bcc8 100%)',
+                    boxShadow: '0 24px 48px -16px rgba(15, 24, 42, 0.38)',
+                  }}
+                >
+                  <div className="rounded-[12px] bg-[#0d1015] p-[8px] pb-[10px]">
+                    {/* Camera Dot */}
+                    <div className="mb-1.5 flex items-center justify-center">
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{
+                          background: 'radial-gradient(circle, #4f7cff 0%, #111827 70%)',
+                        }}
+                      />
+                    </div>
+                    {renderScreen(4)}
+                  </div>
+                </div>
+
+                {/* Brushed Aluminum Neck */}
+                <div
+                  className="h-9 w-12"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, #9ca3af 0%, #e5e7eb 35%, #d1d5db 65%, #8b92a1 100%)',
+                    clipPath: 'polygon(12% 0%, 88% 0%, 100% 100%, 0% 100%)',
+                  }}
+                />
+                {/* Brushed Aluminum Base Foot */}
+                <div
+                  className="h-2 w-28 rounded-full"
+                  style={{
+                    background:
+                      'linear-gradient(180deg, #e5e7eb 0%, #9ca3af 100%)',
+                    boxShadow: '0 6px 14px -2px rgba(15, 24, 42, 0.3)',
+                  }}
+                />
+              </div>
+            )}
+              </div>
+
+              {/* Page Transition Switcher Pager */}
+              {document.pages.length > 1 && (
+                <div className="mt-1.5 flex w-full shrink-0 items-center justify-between gap-2 rounded-full bg-[var(--card-2)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)]">
+                  <button
+                    type="button"
+                    disabled={activeIndex <= 0}
+                    onClick={() => {
+                      const prev = document.pages[activeIndex - 1];
+                      if (prev) setActivePage(prev.id);
+                    }}
+                    aria-label="Previous page"
+                    className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-[var(--card)] disabled:opacity-35"
+                  >
+                    <ChevronLeft className="h-3 w-3" />
+                  </button>
+                  <span className="truncate text-[10px]">
+                    {activeIndex + 1} / {document.pages.length} · {activePage.name}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={activeIndex >= document.pages.length - 1}
+                    onClick={() => {
+                      const next = document.pages[activeIndex + 1];
+                      if (next) setActivePage(next.id);
+                    }}
+                    aria-label="Next page"
+                    className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-[var(--card)] disabled:opacity-35"
+                  >
+                    <ChevronRight className="h-3 w-3" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Draggable Horizontal Resize Splitter Between Card 1 & Card 2 */}
+            <div
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="Resize preview and controls cards"
+              title="Drag atas/bawah untuk ubah tinggi Card Preview & Controls"
+              onPointerDown={startResizeSplit}
+              className="group my-1 flex h-3.5 shrink-0 cursor-row-resize items-center justify-center rounded-full transition-colors hover:bg-[var(--accent-soft)]"
+            >
+              <GripHorizontal className="h-3.5 w-3.5 text-[var(--muted)] transition-colors group-hover:text-[var(--accent)]" />
+            </div>
+
+            {/* CARD 2: Quick Studio Controls Dock: Transform, Effects, and Color Palette */}
+            <div className="flex min-h-[150px] flex-1 flex-col overflow-hidden rounded-[16px] border border-[var(--line)] bg-[var(--card-2)]/60">
+            <div className="shrink-0 border-b border-[var(--line)] p-2">
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--card)] p-1">
+                {(
+                  [
+                    { id: 'transform', label: 'Transform' },
+                    { id: 'effects', label: 'Effects' },
+                    { id: 'palette', label: 'Palette' },
+                  ] as Array<{ id: QuickDockTab; label: string }>
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setDockTab(tab.id)}
+                    className={`rounded-lg py-1.5 text-[10.5px] font-semibold transition ${
+                      dockTab === tab.id
+                        ? 'bg-[var(--panel)] text-white shadow-xs'
+                        : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex-1 space-y-3 overflow-y-auto p-3">
+              {/* TAB 1: TRANSFORM */}
+              {dockTab === 'transform' && (
+                <>
+                  {selectedComp && selectedFrame ? (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="truncate text-[11px] font-semibold text-[var(--ink)]">
+                          {selectedComp.name}
+                        </span>
+                        <span className="rounded-full bg-[var(--card)] px-2 py-0.5 text-[9.5px] font-semibold uppercase text-[var(--muted)]">
+                          {breakpoint}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        {(
+                          [
+                            ['X', 'x', selectedFrame.x],
+                            ['Y', 'y', selectedFrame.y],
+                            ['W', 'width', selectedFrame.width],
+                            ['H', 'height', selectedFrame.height],
+                          ] as const
+                        ).map(([label, field, val]) => (
+                          <label
+                            key={field}
+                            className="flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--card)] px-2 py-1"
+                          >
+                            <span className="w-3 text-[10px] font-bold text-[var(--muted)]">
+                              {label}
+                            </span>
+                            <input
+                              type="number"
+                              value={Math.round(val)}
+                              onChange={(e) => {
+                                const n = Number(e.target.value);
+                                if (Number.isFinite(n)) {
+                                  updateComponentFrame(selectedComp.id, {
+                                    [field]:
+                                      field === 'width'
+                                        ? Math.max(16, n)
+                                        : field === 'height'
+                                          ? Math.max(8, n)
+                                          : n,
+                                  });
+                                }
+                              }}
+                              className="w-full bg-transparent text-[11px] font-semibold text-[var(--ink)] outline-none"
+                            />
+                          </label>
+                        ))}
+                      </div>
+
+                      {/* Rotation */}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10.5px]">
+                          <span className="font-semibold text-[var(--muted)]">Rotation</span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-[10.5px] font-semibold text-[var(--ink)]">
+                              {Math.round(selectedFrame.rotation ?? 0)}°
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => updateComponentFrame(selectedComp.id, { rotation: 0 })}
+                              title="Reset rotation"
+                              className="rounded p-0.5 text-[var(--muted)] hover:bg-[var(--card)] hover:text-[var(--ink)]"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={-180}
+                          max={180}
+                          value={Math.round(selectedFrame.rotation ?? 0)}
+                          onChange={(e) =>
+                            updateComponentFrame(selectedComp.id, {
+                              rotation: Number(e.target.value),
+                            })
+                          }
+                          className="w-full accent-[var(--accent)]"
+                        />
+                      </div>
+
+                      {/* Quick Alignment */}
+                      <div className="space-y-1">
+                        <span className="text-[10.5px] font-semibold text-[var(--muted)]">
+                          Align on Canvas
+                        </span>
+                        <div className="grid grid-cols-6 gap-1">
+                          {(
+                            [
+                              ['left', AlignStartHorizontal, 'Align Left'],
+                              ['center-h', AlignCenterHorizontal, 'Center Horizontally'],
+                              ['right', AlignEndHorizontal, 'Align Right'],
+                              ['top', AlignStartVertical, 'Align Top'],
+                              ['center-v', AlignCenterVertical, 'Center Vertically'],
+                              ['bottom', AlignEndVertical, 'Align Bottom'],
+                            ] as const
+                          ).map(([dir, Icon, title]) => (
+                            <button
+                              key={dir}
+                              type="button"
+                              title={title}
+                              aria-label={title}
+                              onClick={() => alignSelected(dir)}
+                              className="flex h-7 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--card)] text-[var(--ink-2)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                            >
+                              <Icon className="h-3.5 w-3.5" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--card)]/70 p-3 text-center text-[11px] text-[var(--muted)]">
+                      Pilih objek di kanvas untuk mengatur posisi, ukuran, rotasi, dan perataan.
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* TAB 2: EFFECTS */}
+              {dockTab === 'effects' && (
+                <>
+                  {selectedComp ? (
+                    <div className="space-y-2.5">
+                      {/* Opacity */}
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-[10.5px]">
+                          <span className="font-semibold text-[var(--muted)]">Opacity</span>
+                          <span className="font-mono font-semibold text-[var(--ink)]">
+                            {Math.round((selectedComp.style.opacity ?? 1) * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={Math.round((selectedComp.style.opacity ?? 1) * 100)}
+                          onChange={(e) =>
+                            updateSelectedStyle({ opacity: Number(e.target.value) / 100 })
+                          }
+                          className="w-full accent-[var(--accent)]"
+                        />
+                      </div>
+
+                      {/* Corner Radius */}
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-[10.5px]">
+                          <span className="font-semibold text-[var(--muted)]">Corner Radius</span>
+                          <span className="font-mono font-semibold text-[var(--ink)]">
+                            {selectedComp.style.borderRadius ?? 0}px
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={160}
+                          value={selectedComp.style.borderRadius ?? 0}
+                          onChange={(e) =>
+                            updateSelectedStyle({ borderRadius: Number(e.target.value) })
+                          }
+                          className="w-full accent-[var(--accent)]"
+                        />
+                      </div>
+
+                      {/* Layer Blur & Glass Blur */}
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[10px]">
+                            <span className="font-semibold text-[var(--muted)]">Blur</span>
+                            <span className="font-mono text-[var(--ink)]">
+                              {selectedComp.style.filterBlur ?? 0}px
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={24}
+                            value={selectedComp.style.filterBlur ?? 0}
+                            onChange={(e) =>
+                              updateSelectedStyle({ filterBlur: Number(e.target.value) })
+                            }
+                            className="w-full accent-[var(--accent)]"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-[10px]">
+                            <span className="font-semibold text-[var(--muted)]">Glass</span>
+                            <span className="font-mono text-[var(--ink)]">
+                              {selectedComp.style.backdropBlur ?? 0}px
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={24}
+                            value={selectedComp.style.backdropBlur ?? 0}
+                            onChange={(e) =>
+                              updateSelectedStyle({ backdropBlur: Number(e.target.value) })
+                            }
+                            className="w-full accent-[var(--accent)]"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Shadow Presets */}
+                      <div className="space-y-1">
+                        <span className="text-[10.5px] font-semibold text-[var(--muted)]">
+                          Shadow / Glow
+                        </span>
+                        <div className="grid grid-cols-4 gap-1">
+                          {SHADOW_PRESETS.map((presetItem) => {
+                            const active = selectedComp.style.boxShadow === presetItem.value;
+                            return (
+                              <button
+                                key={presetItem.label}
+                                type="button"
+                                onClick={() =>
+                                  updateSelectedStyle({ boxShadow: presetItem.value })
+                                }
+                                className={`rounded-lg py-1 text-[10px] font-semibold transition ${
+                                  active
+                                    ? 'bg-[var(--accent)] text-white'
+                                    : 'border border-[var(--line)] bg-[var(--card)] text-[var(--ink-2)] hover:border-[var(--accent)]'
+                                }`}
+                              >
+                                {presetItem.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Blend Mode */}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-semibold text-[var(--muted)]">
+                          Blend Mode
+                        </span>
+                        <select
+                          value={selectedComp.style.blendMode ?? 'normal'}
+                          onChange={(e) =>
+                            updateSelectedStyle({
+                              blendMode: e.target.value as ComponentStyle['blendMode'],
+                            })
+                          }
+                          className="inv-input h-7 px-2 text-[10.5px] capitalize"
+                        >
+                          {['normal', 'multiply', 'screen', 'overlay', 'soft-light', 'darken', 'lighten'].map(
+                            (bm) => (
+                              <option key={bm} value={bm}>
+                                {bm}
+                              </option>
+                            )
+                          )}
+                        </select>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--card)]/70 p-3 text-center text-[11px] text-[var(--muted)]">
+                      Pilih objek di kanvas untuk mengatur opacity, blur, shadow, dan blend mode.
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* TAB 3: COLOR PALETTE */}
+              {dockTab === 'palette' && (
+                <div className="space-y-3">
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <span className="text-[10.5px] font-semibold text-[var(--muted)]">
+                        {selectedComp ? `Apply to ${selectedComp.name}` : 'Apply to Page Background'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {[
+                        { label: 'Primary', hex: document.theme.primaryColor },
+                        { label: 'Secondary', hex: document.theme.secondaryColor },
+                        { label: 'Accent', hex: document.theme.accentColor },
+                        { label: 'Background', hex: document.theme.backgroundColor },
+                        { label: 'Surface', hex: document.theme.surfaceColor },
+                        { label: 'Text', hex: document.theme.textColor },
+                        { label: 'Muted', hex: document.theme.mutedTextColor },
+                      ].map((sw) => (
+                        <button
+                          key={sw.label}
+                          type="button"
+                          onClick={() => applySwatchColor(sw.hex)}
+                          title={`${sw.label}: ${sw.hex}`}
+                          className="h-7 w-full rounded-lg border border-black/15 shadow-xs transition hover:scale-110"
+                          style={{ backgroundColor: sw.hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Direct Object or Background Color Pickers */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--card)] px-2 py-1.5">
+                      <span className="text-[10px] font-semibold text-[var(--muted)]">
+                        {selectedComp ? 'Fill / Ink' : 'Page BG'}
+                      </span>
+                      <input
+                        type="color"
+                        value={
+                          selectedComp
+                            ? selectedComp.style.color ||
+                              selectedComp.style.backgroundColor ||
+                              document.theme.primaryColor
+                            : activePage.background.color || document.theme.backgroundColor
+                        }
+                        onChange={(e) => applySwatchColor(e.target.value)}
+                        className="h-5 w-7 cursor-pointer rounded border-0 bg-transparent p-0"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--card)] px-2 py-1.5">
+                      <span className="text-[10px] font-semibold text-[var(--muted)]">
+                        Stroke
+                      </span>
+                      <input
+                        type="color"
+                        disabled={!selectedComp}
+                        value={selectedComp?.style.borderColor || document.theme.accentColor}
+                        onChange={(e) =>
+                          updateSelectedStyle({
+                            borderColor: e.target.value,
+                            borderWidth: Math.max(1, selectedComp?.style.borderWidth ?? 1),
+                          })
+                        }
+                        className="h-5 w-7 cursor-pointer rounded border-0 bg-transparent p-0 disabled:opacity-40"
+                      />
+                    </label>
+                  </div>
+
+                  {/* Quick Edit Theme Palette */}
+                  <div className="space-y-1.5 border-t border-[var(--line)] pt-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                      Edit Global Theme Palette
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          ['Primary', 'primaryColor', document.theme.primaryColor],
+                          ['Accent', 'accentColor', document.theme.accentColor],
+                          ['Paper BG', 'backgroundColor', document.theme.backgroundColor],
+                        ] as const
+                      ).map(([lbl, key, val]) => (
+                        <label
+                          key={key}
+                          className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--card)] px-2 py-1"
+                        >
+                          <span className="truncate text-[9.5px] font-medium text-[var(--muted)]">
+                            {lbl}
+                          </span>
+                          <input
+                            type="color"
+                            value={val}
+                            onChange={(e) =>
+                              applyTheme({ ...document.theme, [key]: e.target.value }, false)
+                            }
+                            className="h-4 w-5 cursor-pointer rounded border-0 bg-transparent p-0"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+}

@@ -1,0 +1,1575 @@
+{
+  "schemaVersion": "1.0.0",
+  "template": {
+    "id": "mendaraa-019",
+    "name": "Sunday Ceremony",
+    "category": "wedding",
+    "categoryLabel": "Minimalist",
+    "style": "minimalist",
+    "layoutFamily": "warm_minimal",
+    "description": "Sunday Ceremony: a distinct warm minimal composition with a portrait note cover hero, captioned gallery media treatment, and simple schedule information structure.",
+    "tags": [
+      "minimalist",
+      "warm_minimal",
+      "portrait_note_cover",
+      "captioned_gallery"
+    ],
+    "version": "1.0.0",
+    "status": "starter_template"
+  },
+  "theme": {
+    "colors": {
+      "primary": "#7D5B46",
+      "secondary": "#E5D4C1",
+      "background": "#F7F0E5",
+      "surface": "#EDE0CF",
+      "text": "#342A22",
+      "accent": "#B98B61"
+    },
+    "fonts": {
+      "heading": "Lora",
+      "body": "Source Sans 3"
+    },
+    "typography": {
+      "headingScale": 1.08,
+      "bodyLineHeight": 1.65,
+      "letterSpacing": 0.1
+    },
+    "tokens": {
+      "sectionSpacing": 88,
+      "contentMaxWidth": 1080,
+      "cornerStyle": "soft"
+    }
+  },
+  "document": {
+    "units": "percent",
+    "pages": [
+      {
+        "id": "page-01",
+        "name": "Cover",
+        "layout": {
+          "type": "warm_minimal",
+          "variant": "portrait_note_cover",
+          "contentWidth": "standard"
+        },
+        "canvas": {
+          "width": 1440,
+          "height": 2200,
+          "unit": "px",
+          "background": "#F7F0E5"
+        },
+        "background": {
+          "type": "color",
+          "value": "#F7F0E5"
+        },
+        "components": [
+          {
+            "id": "p1-c1",
+            "type": "image",
+            "name": "Cover image",
+            "content": {
+              "assetRef": null,
+              "placeholderKey": "minimalist/portrait_note_cover",
+              "fit": "cover",
+              "alt": "Replace with licensed image"
+            },
+            "position": {
+              "x": 8,
+              "y": 12,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 84,
+              "height": 34,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "clip_reveal",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 0,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": true
+            }
+          },
+          {
+            "id": "p1-c2",
+            "type": "text",
+            "name": "Cover text",
+            "content": {
+              "text": "{{event_title}}",
+              "semanticRole": "body"
+            },
+            "position": {
+              "x": 12,
+              "y": 30,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "fade",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 120,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          },
+          {
+            "id": "p1-c3",
+            "type": "text",
+            "name": "Cover text",
+            "content": {
+              "text": "{{event_title}}",
+              "semanticRole": "body"
+            },
+            "position": {
+              "x": 8,
+              "y": 48,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "slide_up",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 240,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          },
+          {
+            "id": "p1-c4",
+            "type": "button",
+            "name": "Cover button",
+            "content": {
+              "label": "Open invitation",
+              "action": "scroll_to",
+              "target": "details"
+            },
+            "position": {
+              "x": 12,
+              "y": 66,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "soft_reveal",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 360,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          }
+        ],
+        "pageTransition": {
+          "preset": "slide_up",
+          "durationMs": 650
+        }
+      },
+      {
+        "id": "page-02",
+        "name": "Welcome",
+        "layout": {
+          "type": "warm_minimal",
+          "variant": "warm_minimal_section_2",
+          "contentWidth": "standard"
+        },
+        "canvas": {
+          "width": 1440,
+          "height": 2200,
+          "unit": "px",
+          "background": "#F7F0E5"
+        },
+        "background": {
+          "type": "color",
+          "value": "#F7F0E5"
+        },
+        "components": [
+          {
+            "id": "p2-c1",
+            "type": "text",
+            "name": "Welcome text",
+            "content": {
+              "text": "Welcome",
+              "semanticRole": "heading"
+            },
+            "position": {
+              "x": 8,
+              "y": 12,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Lora",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "fade",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 0,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          },
+          {
+            "id": "p2-c2",
+            "type": "image",
+            "name": "Welcome image",
+            "content": {
+              "assetRef": null,
+              "placeholderKey": "minimalist/warm_minimal_section_2",
+              "fit": "cover",
+              "alt": "Replace with licensed image"
+            },
+            "position": {
+              "x": 12,
+              "y": 30,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 84,
+              "height": 34,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "slide_up",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 120,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": true
+            }
+          },
+          {
+            "id": "p2-c3",
+            "type": "divider",
+            "name": "Welcome divider",
+            "content": {
+              "style": "themed_rule"
+            },
+            "position": {
+              "x": 8,
+              "y": 48,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "soft_reveal",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 240,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          }
+        ],
+        "pageTransition": {
+          "preset": "soft_reveal",
+          "durationMs": 650
+        }
+      },
+      {
+        "id": "page-03",
+        "name": "Couple",
+        "layout": {
+          "type": "warm_minimal",
+          "variant": "couple_profile",
+          "contentWidth": "standard"
+        },
+        "canvas": {
+          "width": 1440,
+          "height": 2200,
+          "unit": "px",
+          "background": "#F7F0E5"
+        },
+        "background": {
+          "type": "color",
+          "value": "#F7F0E5"
+        },
+        "components": [
+          {
+            "id": "p3-c1",
+            "type": "couple_profile",
+            "name": "Couple couple_profile",
+            "content": {
+              "people": [
+                {
+                  "name": "{{person_one}}",
+                  "role": "Person One"
+                },
+                {
+                  "name": "{{person_two}}",
+                  "role": "Person Two"
+                }
+              ]
+            },
+            "position": {
+              "x": 8,
+              "y": 12,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "slide_up",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 0,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          },
+          {
+            "id": "p3-c2",
+            "type": "text",
+            "name": "Couple text",
+            "content": {
+              "text": "{{couple_names}}",
+              "semanticRole": "body"
+            },
+            "position": {
+              "x": 12,
+              "y": 30,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "soft_reveal",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 120,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          }
+        ],
+        "pageTransition": {
+          "preset": "fade",
+          "durationMs": 650
+        }
+      },
+      {
+        "id": "page-04",
+        "name": "Story",
+        "layout": {
+          "type": "warm_minimal",
+          "variant": "simple_schedule",
+          "contentWidth": "standard"
+        },
+        "canvas": {
+          "width": 1440,
+          "height": 2200,
+          "unit": "px",
+          "background": "#F7F0E5"
+        },
+        "background": {
+          "type": "color",
+          "value": "#F7F0E5"
+        },
+        "components": [
+          {
+            "id": "p4-c1",
+            "type": "text",
+            "name": "Story text",
+            "content": {
+              "text": "Story",
+              "semanticRole": "heading"
+            },
+            "position": {
+              "x": 8,
+              "y": 12,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Lora",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "soft_reveal",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 0,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          },
+          {
+            "id": "p4-c2",
+            "type": "timeline",
+            "name": "Story timeline",
+            "content": {
+              "layout": "simple_schedule",
+              "items": "{{event_schedule}}"
+            },
+            "position": {
+              "x": 12,
+              "y": 30,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "clip_reveal",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 120,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          },
+          {
+            "id": "p4-c3",
+            "type": "event_details",
+            "name": "Story event_details",
+            "content": {
+              "fields": [
+                "date",
+                "time",
+                "venue"
+              ],
+              "date": "{{event_date}}",
+              "time": "{{event_time}}",
+              "venue": "{{venue_name}}"
+            },
+            "position": {
+              "x": 8,
+              "y": 48,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 84,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "#EDE0CF",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "fade",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 240,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          }
+        ],
+        "pageTransition": {
+          "preset": "slide_up",
+          "durationMs": 650
+        }
+      },
+      {
+        "id": "page-05",
+        "name": "Event Details",
+        "layout": {
+          "type": "warm_minimal",
+          "variant": "simple_schedule",
+          "contentWidth": "standard"
+        },
+        "canvas": {
+          "width": 1440,
+          "height": 2200,
+          "unit": "px",
+          "background": "#F7F0E5"
+        },
+        "background": {
+          "type": "color",
+          "value": "#F7F0E5"
+        },
+        "components": [
+          {
+            "id": "p5-c1",
+            "type": "text",
+            "name": "Event Details text",
+            "content": {
+              "text": "Event Details",
+              "semanticRole": "heading"
+            },
+            "position": {
+              "x": 8,
+              "y": 12,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Lora",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "clip_reveal",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 0,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          },
+          {
+            "id": "p5-c2",
+            "type": "event_details",
+            "name": "Event Details event_details",
+            "content": {
+              "fields": [
+                "date",
+                "time",
+                "venue"
+              ],
+              "date": "{{event_date}}",
+              "time": "{{event_time}}",
+              "venue": "{{venue_name}}"
+            },
+            "position": {
+              "x": 12,
+              "y": 30,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 84,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "#EDE0CF",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "fade",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 120,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          },
+          {
+            "id": "p5-c3",
+            "type": "countdown",
+            "name": "Event Details countdown",
+            "content": {
+              "target": "{{event_datetime}}",
+              "format": "days_hours_minutes"
+            },
+            "position": {
+              "x": 8,
+              "y": 48,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "slide_up",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 240,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          }
+        ],
+        "pageTransition": {
+          "preset": "soft_reveal",
+          "durationMs": 650
+        }
+      },
+      {
+        "id": "page-06",
+        "name": "Venue",
+        "layout": {
+          "type": "warm_minimal",
+          "variant": "venue_feature",
+          "contentWidth": "standard"
+        },
+        "canvas": {
+          "width": 1440,
+          "height": 2200,
+          "unit": "px",
+          "background": "#F7F0E5"
+        },
+        "background": {
+          "type": "color",
+          "value": "#F7F0E5"
+        },
+        "components": [
+          {
+            "id": "p6-c1",
+            "type": "text",
+            "name": "Venue text",
+            "content": {
+              "text": "Venue",
+              "semanticRole": "heading"
+            },
+            "position": {
+              "x": 8,
+              "y": 12,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Lora",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "fade",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 0,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          },
+          {
+            "id": "p6-c2",
+            "type": "map",
+            "name": "Venue map",
+            "content": {
+              "address": "{{venue_address}}",
+              "provider": "map_embed"
+            },
+            "position": {
+              "x": 12,
+              "y": 30,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 84,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "slide_up",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 120,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          },
+          {
+            "id": "p6-c3",
+            "type": "event_details",
+            "name": "Venue event_details",
+            "content": {
+              "fields": [
+                "date",
+                "time",
+                "venue"
+              ],
+              "date": "{{event_date}}",
+              "time": "{{event_time}}",
+              "venue": "{{venue_name}}"
+            },
+            "position": {
+              "x": 8,
+              "y": 48,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 84,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "#EDE0CF",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "soft_reveal",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 240,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          }
+        ],
+        "pageTransition": {
+          "preset": "fade",
+          "durationMs": 650
+        }
+      },
+      {
+        "id": "page-07",
+        "name": "Gallery",
+        "layout": {
+          "type": "warm_minimal",
+          "variant": "captioned_gallery",
+          "contentWidth": "standard"
+        },
+        "canvas": {
+          "width": 1440,
+          "height": 2200,
+          "unit": "px",
+          "background": "#F7F0E5"
+        },
+        "background": {
+          "type": "color",
+          "value": "#F7F0E5"
+        },
+        "components": [
+          {
+            "id": "p7-c1",
+            "type": "gallery",
+            "name": "Gallery gallery",
+            "content": {
+              "layout": "captioned_gallery",
+              "items": [],
+              "lightbox": true,
+              "autoplay": false,
+              "gap": 16
+            },
+            "position": {
+              "x": 8,
+              "y": 12,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 84,
+              "height": 34,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "slide_up",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 0,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          },
+          {
+            "id": "p7-c2",
+            "type": "text",
+            "name": "Gallery text",
+            "content": {
+              "text": "Gallery",
+              "semanticRole": "body"
+            },
+            "position": {
+              "x": 12,
+              "y": 30,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "soft_reveal",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 120,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          }
+        ],
+        "pageTransition": {
+          "preset": "slide_up",
+          "durationMs": 650
+        }
+      },
+      {
+        "id": "page-08",
+        "name": "RSVP",
+        "layout": {
+          "type": "warm_minimal",
+          "variant": "response_panel",
+          "contentWidth": "standard"
+        },
+        "canvas": {
+          "width": 1440,
+          "height": 2200,
+          "unit": "px",
+          "background": "#F7F0E5"
+        },
+        "background": {
+          "type": "color",
+          "value": "#F7F0E5"
+        },
+        "components": [
+          {
+            "id": "p8-c1",
+            "type": "text",
+            "name": "RSVP text",
+            "content": {
+              "text": "RSVP",
+              "semanticRole": "heading"
+            },
+            "position": {
+              "x": 8,
+              "y": 12,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Lora",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "soft_reveal",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 0,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          },
+          {
+            "id": "p8-c2",
+            "type": "rsvp",
+            "name": "RSVP rsvp",
+            "content": {
+              "fields": [
+                "attendance",
+                "guest_count",
+                "message"
+              ],
+              "submitLabel": "Send response"
+            },
+            "position": {
+              "x": 12,
+              "y": 30,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 84,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "#EDE0CF",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "clip_reveal",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 120,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          },
+          {
+            "id": "p8-c3",
+            "type": "button",
+            "name": "RSVP button",
+            "content": {
+              "label": "Open invitation",
+              "action": "scroll_to",
+              "target": "details"
+            },
+            "position": {
+              "x": 8,
+              "y": 48,
+              "unit": "percent"
+            },
+            "size": {
+              "width": 68,
+              "height": 12,
+              "unit": "percent"
+            },
+            "style": {
+              "fontFamily": "Source Sans 3",
+              "color": "#342A22",
+              "backgroundColor": "transparent",
+              "textAlign": "left"
+            },
+            "animation": {
+              "preset": "fade",
+              "trigger": "on_enter",
+              "durationMs": 700,
+              "delayMs": 240,
+              "easing": "ease-out"
+            },
+            "responsive": {
+              "mobile": {
+                "x": 4,
+                "width": 92,
+                "fontScale": 0.82
+              },
+              "tablet": {
+                "x": 6,
+                "width": 88,
+                "fontScale": 0.92
+              },
+              "desktop": {
+                "x": 8,
+                "width": 84,
+                "fontScale": 1
+              }
+            },
+            "constraints": {
+              "allowResize": true,
+              "allowRotate": false
+            }
+          }
+        ],
+        "pageTransition": {
+          "preset": "soft_reveal",
+          "durationMs": 650
+        }
+      }
+    ],
+    "globalComponents": [],
+    "layerModel": "hierarchical"
+  },
+  "responsive": {
+    "breakpoints": {
+      "mobile": 480,
+      "tablet": 768,
+      "desktop": 1024
+    },
+    "strategy": "breakpoint_overrides"
+  },
+  "personalization": {
+    "variables": {
+      "event_title": {
+        "type": "text",
+        "default": "A Special Celebration"
+      },
+      "person_one": {
+        "type": "text",
+        "default": "Name One"
+      },
+      "person_two": {
+        "type": "text",
+        "default": "Name Two"
+      },
+      "couple_names": {
+        "type": "text",
+        "default": "Name One & Name Two"
+      },
+      "event_date": {
+        "type": "date",
+        "default": "2027-06-20"
+      },
+      "event_time": {
+        "type": "text",
+        "default": "10:00"
+      },
+      "venue_name": {
+        "type": "text",
+        "default": "Venue Name"
+      },
+      "venue_address": {
+        "type": "text",
+        "default": "Venue Address"
+      },
+      "event_datetime": {
+        "type": "datetime",
+        "default": "2027-06-20T10:00:00"
+      },
+      "guest_name": {
+        "type": "text",
+        "default": "Guest Name"
+      }
+    },
+    "guestGreeting": {
+      "enabled": true,
+      "template": "Dear {{guest_name}}"
+    }
+  },
+  "assets": {
+    "strategy": "external_storage_references",
+    "items": [],
+    "placeholdersRequireReplacement": true
+  },
+  "metadata": {
+    "author": "Mendaraa Starter Collection",
+    "source": "original_structural_starter",
+    "license": "Original starter structure; independently verify licenses for added fonts, images, music and other assets",
+    "commercialUse": "Starter JSON structure may be adapted; third-party assets require separate license verification"
+  }
+}

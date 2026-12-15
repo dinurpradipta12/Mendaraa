@@ -1,0 +1,551 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Diamond,
+  Film,
+  Pause,
+  Play,
+  Plus,
+  Repeat,
+  SkipBack,
+  Square,
+  Trash2,
+} from 'lucide-react';
+import type {
+  AnimationPreset,
+  ComponentAnimation,
+  KeyframeStep,
+} from '../../core/document/schema';
+import { ANIMATION_PRESET_LABELS } from '../../core/animation/engine';
+import { useEditorStore } from './editorStore';
+
+const DEFAULT_CUSTOM_KEYFRAMES: KeyframeStep[] = [
+  { offset: 0, opacity: 0, translateX: 0, translateY: 24, scale: 0.95, rotate: 0, blur: 0 },
+  { offset: 1, opacity: 1, translateX: 0, translateY: 0, scale: 1, rotate: 0, blur: 0 },
+];
+
+/**
+ * Full-width Multi-Track Animation Timeline.
+ * Detailed effect/preset gallery and keyframe property editing live in the Left Sidebar Inspector.
+ */
+export function AnimationTimeline() {
+  const {
+    document,
+    activePageId,
+    selectedIds,
+    setSelectedIds,
+    addAnimation,
+    updateAnimation,
+    deleteAnimation,
+    triggerReplay,
+  } = useEditorStore();
+
+  const [expanded, setExpanded] = useState(true);
+  const [timelineSpanMs, setTimelineSpanMs] = useState(5000);
+  const [playheadMs, setPlayheadMs] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [loopPlayback, setLoopPlayback] = useState(false);
+  const [selectedTrackKey, setSelectedTrackKey] = useState<string | null>(null);
+  const [targetLayerId, setTargetLayerId] = useState<string>('');
+  const [quickPreset, setQuickPreset] = useState<AnimationPreset>('slide-up');
+
+  const rulerRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number | null>(null);
+  const lastFrameTime = useRef<number>(0);
+
+  const page = document?.pages.find((p) => p.id === activePageId);
+
+  const tracks = useMemo(() => {
+    if (!page) return [];
+    return page.components.flatMap((cmp) =>
+      cmp.animations.map((anim) => ({
+        key: `${cmp.id}:${anim.id}`,
+        cmp,
+        anim,
+      }))
+    );
+  }, [page]);
+
+  useEffect(() => {
+    if (selectedIds.length > 0) {
+      setTargetLayerId(selectedIds[0]);
+      const matchingTrack = tracks.find((t) => t.cmp.id === selectedIds[0]);
+      if (matchingTrack) {
+        setSelectedTrackKey(matchingTrack.key);
+      }
+    } else if (page && page.components.length > 0 && !targetLayerId) {
+      setTargetLayerId(page.components[0].id);
+    }
+  }, [selectedIds, page, tracks, targetLayerId]);
+
+  const activeTrack =
+    tracks.find((t) => t.key === selectedTrackKey) ?? tracks[0] ?? null;
+
+  useEffect(() => {
+    if (!isPlaying) {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      return;
+    }
+
+    lastFrameTime.current = performance.now();
+    const tick = (now: number) => {
+      const dt = now - lastFrameTime.current;
+      lastFrameTime.current = now;
+      setPlayheadMs((prev) => {
+        const next = prev + dt;
+        if (next >= timelineSpanMs) {
+          if (loopPlayback) {
+            triggerReplay();
+            return 0;
+          }
+          setIsPlaying(false);
+          return timelineSpanMs;
+        }
+        return next;
+      });
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, [isPlaying, timelineSpanMs, loopPlayback, triggerReplay]);
+
+  if (!document || !page) return null;
+
+  const handlePlayToggle = () => {
+    if (isPlaying) {
+      setIsPlaying(false);
+    } else {
+      if (playheadMs >= timelineSpanMs) setPlayheadMs(0);
+      triggerReplay();
+      setIsPlaying(true);
+    }
+  };
+
+  const handleStop = () => {
+    setIsPlaying(false);
+    setPlayheadMs(0);
+  };
+
+  const handleSkipStart = () => {
+    setPlayheadMs(0);
+    if (isPlaying) triggerReplay();
+  };
+
+  const handleAddAnimation = () => {
+    const targetIds =
+      selectedIds.length > 0
+        ? selectedIds.filter((id) => page.components.some((c) => c.id === id))
+        : page.components.some((c) => c.id === targetLayerId)
+          ? [targetLayerId]
+          : page.components[0]
+            ? [page.components[0].id]
+            : [];
+    if (targetIds.length === 0) return;
+
+    const delay = Math.round(playheadMs / 50) * 50;
+    for (const cmpId of targetIds) {
+      addAnimation(cmpId, {
+        trigger: 'entrance',
+        preset: quickPreset,
+        durationMs: 700,
+        delayMs: delay,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        direction: 'normal',
+        repeat: 1,
+        playbackSpeed: 1,
+        keyframes: quickPreset === 'custom' ? structuredClone(DEFAULT_CUSTOM_KEYFRAMES) : undefined,
+      });
+    }
+    setSelectedIds(targetIds);
+    setExpanded(true);
+    triggerReplay();
+  };
+
+  const handleAddKeyframeAtPlayhead = () => {
+    if (!activeTrack) return;
+    const { cmp, anim } = activeTrack;
+    const existing =
+      anim.keyframes && anim.keyframes.length >= 2
+        ? [...anim.keyframes]
+        : structuredClone(DEFAULT_CUSTOM_KEYFRAMES);
+
+    const relOffset = Math.max(
+      0,
+      Math.min(1, Number(((playheadMs - anim.delayMs) / Math.max(1, anim.durationMs)).toFixed(2)))
+    );
+
+    const newStep: KeyframeStep = {
+      offset: relOffset,
+      opacity: 1,
+      translateX: 0,
+      translateY: 0,
+      scale: 1,
+      rotate: 0,
+      blur: 0,
+    };
+
+    const nextKeyframes = [...existing, newStep].sort((a, b) => a.offset - b.offset);
+    updateAnimation(cmp.id, anim.id, {
+      preset: 'custom',
+      keyframes: nextKeyframes,
+    });
+    setSelectedIds([cmp.id]);
+  };
+
+  const handleScrubPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = rulerRef.current;
+    if (!el) return;
+    const updateAt = (clientX: number) => {
+      const rect = el.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      setPlayheadMs(Math.round((ratio * timelineSpanMs) / 10) * 10);
+    };
+    updateAt(e.clientX);
+
+    const onMove = (ev: PointerEvent) => updateAt(ev.clientX);
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const startBarDrag = (
+    e: React.PointerEvent,
+    cmpId: string,
+    anim: ComponentAnimation,
+    trackEl: HTMLDivElement | null
+  ) => {
+    e.stopPropagation();
+    if (!trackEl) return;
+    const startX = e.clientX;
+    const initDelay = anim.delayMs;
+    const trackW = trackEl.getBoundingClientRect().width;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      const deltaMs = (dx / trackW) * timelineSpanMs;
+      const nextDelay = Math.max(
+        0,
+        Math.min(timelineSpanMs - 100, Math.round((initDelay + deltaMs) / 50) * 50)
+      );
+      updateAnimation(cmpId, anim.id, { delayMs: nextDelay });
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const startBarResize = (
+    e: React.PointerEvent,
+    cmpId: string,
+    anim: ComponentAnimation,
+    trackEl: HTMLDivElement | null
+  ) => {
+    e.stopPropagation();
+    if (!trackEl) return;
+    const startX = e.clientX;
+    const initDuration = anim.durationMs;
+    const trackW = trackEl.getBoundingClientRect().width;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      const deltaMs = (dx / trackW) * timelineSpanMs;
+      const nextDur = Math.max(100, Math.min(timelineSpanMs, Math.round((initDuration + deltaMs) / 50) * 50));
+      updateAnimation(cmpId, anim.id, { durationMs: nextDur });
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const secondsCount = Math.round(timelineSpanMs / 1000);
+  const playheadPct = Math.min(100, Math.max(0, (playheadMs / timelineSpanMs) * 100));
+
+  return (
+    <div className="border-t border-[var(--line)] bg-[var(--card)] text-xs text-[var(--ink)]">
+      {/* Transport & Controls Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink)] hover:text-[var(--accent-text)]"
+          >
+            <Film className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <span>Animation Tracks</span>
+            <span className="rounded-full bg-[var(--well)] px-1.5 py-0.5 text-[10px] text-[var(--muted)]">
+              {tracks.length}
+            </span>
+            {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+          </button>
+
+          {/* Transport Buttons */}
+          <div className="flex items-center gap-1 rounded-full bg-[var(--card-2)] p-0.5 text-[var(--ink-2)] ring-1 ring-[var(--line-2)]">
+            <button
+              type="button"
+              onClick={handleSkipStart}
+              title="Skip to 0.00s"
+              aria-label="Skip to start"
+              className="rounded-full p-1 transition-colors hover:bg-[var(--well)] hover:text-[var(--ink)]"
+            >
+              <SkipBack className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={handlePlayToggle}
+              title={isPlaying ? 'Pause' : 'Play'}
+              aria-label={isPlaying ? 'Pause animation' : 'Play animation'}
+              className="rounded-full bg-[var(--accent)] p-1 text-white transition-colors hover:bg-[var(--accent-hi)]"
+            >
+              {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 translate-x-0.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={handleStop}
+              title="Stop & Reset"
+              aria-label="Stop animation"
+              className="rounded-full p-1 transition-colors hover:bg-[var(--well)] hover:text-[var(--ink)]"
+            >
+              <Square className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setLoopPlayback((l) => !l)}
+              title="Loop timeline"
+              aria-label="Toggle loop"
+              className={`rounded-full p-1 transition-colors ${
+                loopPlayback
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                  : 'hover:bg-[var(--well)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <Repeat className="h-3 w-3" />
+            </button>
+          </div>
+
+          <span className="font-mono text-[11px] font-semibold tabular-nums text-[var(--ink-2)]">
+            {(playheadMs / 1000).toFixed(2)}s{' '}
+            <span className="text-[var(--muted)]">/ {(timelineSpanMs / 1000).toFixed(0)}s</span>
+          </span>
+
+          <select
+            aria-label="Timeline duration"
+            value={timelineSpanMs}
+            onChange={(e) => setTimelineSpanMs(Number(e.target.value))}
+            className="rounded-md border border-[var(--line-2)] bg-white px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--ink-2)]"
+          >
+            <option value={5000}>5s</option>
+            <option value={8000}>8s</option>
+            <option value={12000}>12s</option>
+          </select>
+        </div>
+
+        {/* Quick Keyframe & Add Animation Controls */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {activeTrack && (
+            <button
+              type="button"
+              onClick={handleAddKeyframeAtPlayhead}
+              title="Insert custom keyframe at current playhead"
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--line-2)] bg-white px-2.5 text-[11px] font-semibold text-[var(--ink)] hover:bg-[var(--card-2)]"
+            >
+              <Diamond className="h-3 w-3 text-[var(--accent)]" />
+              <span>+ Keyframe</span>
+            </button>
+          )}
+
+          {page.components.length > 0 && (
+            <div className="flex items-center gap-1">
+              <select
+                aria-label="Target layer for animation"
+                value={selectedIds[0] || targetLayerId || page.components[0]?.id}
+                onChange={(e) => {
+                  setTargetLayerId(e.target.value);
+                  setSelectedIds([e.target.value]);
+                }}
+                className="h-7 max-w-28 rounded-lg border border-[var(--line-2)] bg-white px-2 text-[11px] font-medium"
+              >
+                {page.components.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Animation effect preset"
+                value={quickPreset}
+                onChange={(e) => setQuickPreset(e.target.value as AnimationPreset)}
+                className="h-7 rounded-lg border border-[var(--line-2)] bg-white px-2 text-[11px] font-medium"
+              >
+                {Object.entries(ANIMATION_PRESET_LABELS)
+                  .filter(([k]) => k !== 'none')
+                  .map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={handleAddAnimation}
+                className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--accent)] px-3 text-[11px] font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hi)]"
+              >
+                <Plus className="h-3 w-3" />
+                <span>Add</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Full-Width Multi-Track Sequencer */}
+      {expanded && (
+        <div className="max-h-48 overflow-y-auto border-t border-[var(--line)] px-3 py-2.5">
+          {/* Scrubbable Time Ruler */}
+          <div className="mb-1.5 flex items-center">
+            <div className="w-40 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Layer / Effect
+            </div>
+            <div
+              ref={rulerRef}
+              onPointerDown={handleScrubPointer}
+              className="relative flex h-5 flex-1 cursor-ew-resize items-end rounded bg-[var(--well)]/70 text-[9.5px] font-medium text-[var(--muted)] select-none"
+            >
+              {Array.from({ length: secondsCount + 1 }, (_, sec) => (
+                <div
+                  key={sec}
+                  className="flex-1 border-l border-[var(--line-2)] pl-1 leading-tight last:flex-none"
+                >
+                  {sec}s
+                </div>
+              ))}
+              <div
+                className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-[var(--accent)]"
+                style={{ left: `${playheadPct}%` }}
+              >
+                <span className="absolute -left-1.5 -top-0.5 h-2.5 w-3.5 rounded-b-sm bg-[var(--accent)]" />
+              </div>
+            </div>
+          </div>
+
+          {tracks.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[var(--line-2)] bg-[var(--bg)]/50 py-5 text-center text-[11px] text-[var(--muted)]">
+              {page.components.length === 0
+                ? 'Add an element from the left toolbox to animate it.'
+                : 'Select an object on canvas (or click + Add above) to configure its animation in the left sidebar.'}
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {tracks.map(({ key, cmp, anim }) => {
+                const leftPct = Math.min(96, (anim.delayMs / timelineSpanMs) * 100);
+                const widthPct = Math.max(
+                  3.5,
+                  Math.min(100 - leftPct, (anim.durationMs / timelineSpanMs) * 100)
+                );
+                const isTrackSelected = activeTrack?.key === key;
+
+                return (
+                  <div
+                    key={key}
+                    onClick={() => {
+                      setSelectedTrackKey(key);
+                      setSelectedIds([cmp.id]);
+                    }}
+                    className={`flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 transition-colors ${
+                      isTrackSelected ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--card-2)]'
+                    }`}
+                  >
+                    <div className="flex w-38 shrink-0 items-center justify-between gap-1">
+                      <div className="min-w-0">
+                        <div className="truncate text-[11px] font-semibold text-[var(--ink)]">
+                          {cmp.name}
+                        </div>
+                        <div className="truncate text-[9.5px] text-[var(--muted)]">
+                          {ANIMATION_PRESET_LABELS[anim.preset]} · {anim.trigger}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Delete animation track"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteAnimation(cmp.id, anim.id);
+                        }}
+                        className="rounded p-1 text-[var(--muted)] hover:bg-[var(--bad-soft)] hover:text-[var(--bad)]"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+
+                    <div className="relative h-6 flex-1 rounded bg-[var(--well)]">
+                      <div
+                        className="pointer-events-none absolute top-0 bottom-0 z-20 w-px bg-[var(--accent)]/70"
+                        style={{ left: `${playheadPct}%` }}
+                      />
+
+                      <div
+                        onPointerDown={(e) =>
+                          startBarDrag(
+                            e,
+                            cmp.id,
+                            anim,
+                            e.currentTarget.parentElement as HTMLDivElement
+                          )
+                        }
+                        className={`group absolute top-0.5 bottom-0.5 flex cursor-grab items-center justify-between rounded px-2 text-[9.5px] font-semibold shadow-xs active:cursor-grabbing ${
+                          isTrackSelected
+                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                            : 'bg-[var(--panel)] text-white'
+                        }`}
+                        style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                      >
+                        <span className="truncate">{anim.durationMs}ms</span>
+
+                        {anim.keyframes &&
+                          anim.keyframes.map((kf, kfIdx) => (
+                            <span
+                              key={kfIdx}
+                              title={`Keyframe ${Math.round(kf.offset * 100)}%`}
+                              className="pointer-events-none absolute top-1/2 z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-[#151c28] bg-amber-300"
+                              style={{ left: `${kf.offset * 100}%` }}
+                            />
+                          ))}
+
+                        <div
+                          onPointerDown={(e) =>
+                            startBarResize(
+                              e,
+                              cmp.id,
+                              anim,
+                              e.currentTarget.parentElement?.parentElement as HTMLDivElement
+                            )
+                          }
+                          title="Drag to resize duration"
+                          className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize rounded-r hover:bg-black/25"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

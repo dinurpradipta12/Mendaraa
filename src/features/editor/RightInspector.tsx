@@ -1,0 +1,1154 @@
+import {
+  AlignCenter,
+  AlignHorizontalDistributeCenter,
+  AlignLeft,
+  AlignRight,
+  AlignVerticalDistributeCenter,
+  Play,
+  Wand2,
+  X,
+} from 'lucide-react';
+import { GOOGLE_FONT_CATALOG, resolveFrame } from '../../core/document/defaults';
+import { ANIMATION_PRESET_LABELS } from '../../core/animation/engine';
+import { useEditorStore } from './editorStore';
+
+export function InspectorContent() {
+  const {
+    document,
+    activePageId,
+    selectedIds,
+    breakpoint,
+    setSelectedIds,
+    updateComponent,
+    updateComponentFrame,
+    alignSelected,
+    distributeSelected,
+    groupSelected,
+    ungroupSelected,
+    triggerReplay,
+    openAnimationsPanel,
+  } = useEditorStore();
+
+  if (!document || selectedIds.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-10 text-center text-[var(--muted)]">
+        <p className="font-semibold text-[var(--ink-2)]">No object selected</p>
+        <p className="mt-1 text-[11px]">
+          Click any element on the canvas to edit its layout, typography, styles, and animations.
+        </p>
+      </div>
+    );
+  }
+  const page = document.pages.find((p) => p.id === activePageId);
+  if (!page) return null;
+
+  const selected =
+    selectedIds.length === 1
+      ? page.components.find((c) => c.id === selectedIds[0]) ?? null
+      : null;
+
+  const availableFonts = [
+    ...document.customFonts.map((f) => f.familyName),
+    ...GOOGLE_FONT_CATALOG,
+  ];
+
+  return (
+    <div>
+      {selectedIds.length > 1 && (
+        <div className="space-y-3.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold text-[var(--ink)]">
+              {selectedIds.length} Layers Selected
+            </h3>
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              aria-label="Close inspector"
+              className="rounded-full p-1 text-[var(--muted)] hover:bg-[var(--card-2)] hover:text-[var(--ink)]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div>
+            <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+              Align & Distribute
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={() => alignSelected('left')}
+                className="rounded-lg border border-stone-200 py-1.5 hover:bg-stone-50"
+              >
+                Left
+              </button>
+              <button
+                type="button"
+                onClick={() => alignSelected('center-h')}
+                className="rounded-lg border border-stone-200 py-1.5 hover:bg-stone-50"
+              >
+                Center H
+              </button>
+              <button
+                type="button"
+                onClick={() => alignSelected('right')}
+                className="rounded-lg border border-stone-200 py-1.5 hover:bg-stone-50"
+              >
+                Right
+              </button>
+              <button
+                type="button"
+                onClick={() => alignSelected('top')}
+                className="rounded-lg border border-stone-200 py-1.5 hover:bg-stone-50"
+              >
+                Top
+              </button>
+              <button
+                type="button"
+                onClick={() => alignSelected('center-v')}
+                className="rounded-lg border border-stone-200 py-1.5 hover:bg-stone-50"
+              >
+                Middle V
+              </button>
+              <button
+                type="button"
+                onClick={() => alignSelected('bottom')}
+                className="rounded-lg border border-stone-200 py-1.5 hover:bg-stone-50"
+              >
+                Bottom
+              </button>
+            </div>
+
+            {selectedIds.length >= 3 && (
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => distributeSelected('horizontal')}
+                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-stone-200 py-1.5 hover:bg-stone-50"
+                >
+                  <AlignHorizontalDistributeCenter className="h-3.5 w-3.5" />
+                  <span>Distribute H</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => distributeSelected('vertical')}
+                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-stone-200 py-1.5 hover:bg-stone-50"
+                >
+                  <AlignVerticalDistributeCenter className="h-3.5 w-3.5" />
+                  <span>Distribute V</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex gap-2 border-t border-stone-100 pt-3">
+            <button
+              type="button"
+              onClick={groupSelected}
+              className="flex-1 rounded-lg bg-stone-900 py-2 font-medium text-white hover:bg-stone-800"
+            >
+              Group Layers
+            </button>
+            <button
+              type="button"
+              onClick={ungroupSelected}
+              className="flex-1 rounded-lg border border-stone-200 py-2 font-medium text-stone-700 hover:bg-stone-50"
+            >
+              Ungroup
+            </button>
+          </div>
+
+          <div className="space-y-2 border-t border-stone-100 pt-3">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+              Group Animation
+            </div>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={openAnimationsPanel}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[var(--accent)] py-2 text-[11px] font-semibold text-[var(--accent-ink)] transition-all hover:bg-[var(--accent-hi)] active:scale-95"
+              >
+                <Wand2 className="h-3.5 w-3.5" />
+                <span>Animate Group</span>
+              </button>
+              <button
+                type="button"
+                onClick={triggerReplay}
+                title="Play group animation"
+                className="inline-flex items-center justify-center rounded-lg border border-stone-200 px-3 py-2 text-stone-700 hover:bg-stone-50 active:scale-95"
+              >
+                <Play className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {selected && (() => {
+        const frame = resolveFrame(selected.layout, breakpoint);
+        const s = selected.style;
+        const p = selected.props;
+
+        const updateProp = (key: string, value: unknown) => {
+          updateComponent(selected.id, (c) => ({
+            ...c,
+            props: { ...c.props, [key]: value },
+          }));
+        };
+
+        const updateStyle = (patch: Partial<typeof s>) => {
+          updateComponent(selected.id, (c) => ({
+            ...c,
+            style: { ...c.style, ...patch },
+          }));
+        };
+
+        const updateTypo = (patch: Partial<NonNullable<typeof s.typography>>) => {
+          updateComponent(selected.id, (c) => ({
+            ...c,
+            style: {
+              ...c.style,
+              typography: {
+                fontFamily: document.theme.bodyFont,
+                fontSize: 16,
+                fontWeight: 400,
+                lineHeight: 1.4,
+                letterSpacing: 0,
+                textAlign: 'center',
+                textTransform: 'none',
+                textDecoration: 'none',
+                ...(c.style.typography ?? {}),
+                ...patch,
+              },
+            },
+          }));
+        };
+
+        return (
+          <div className="space-y-5">
+            {/* Header & Layer Name */}
+            <div className="space-y-2 border-b border-[var(--line)] pb-3">
+              <div className="flex items-center justify-between">
+                <span className="rounded bg-[var(--card-2)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">
+                  {selected.type}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-semibold uppercase text-[var(--accent-text)]">
+                    {breakpoint}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds([])}
+                    aria-label="Close inspector"
+                    className="rounded-full p-0.5 text-[var(--muted)] hover:bg-[var(--card-2)] hover:text-[var(--ink)]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+              <input
+                type="text"
+                value={selected.name}
+                onChange={(e) =>
+                  updateComponent(selected.id, (c) => ({ ...c, name: e.target.value }), false)
+                }
+                className="w-full rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs font-semibold text-stone-900"
+              />
+            </div>
+
+            {/* Position, Dimensions & Responsive Visibility */}
+            <div className="space-y-2.5 border-b border-stone-100 pb-4">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+                  Transform ({breakpoint})
+                </span>
+                <label className="flex items-center gap-1.5 text-[11px]">
+                  <input
+                    type="checkbox"
+                    checked={frame.visible}
+                    onChange={(e) =>
+                      updateComponentFrame(selected.id, { visible: e.target.checked }, true)
+                    }
+                  />
+                  <span>Visible</span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ['X', 'x', frame.x],
+                    ['Y', 'y', frame.y],
+                    ['W', 'width', frame.width],
+                    ['H', 'height', frame.height],
+                    ['Rot °', 'rotation', frame.rotation],
+                  ] as const
+                ).map(([label, field, value]) => (
+                  <label key={field} className="flex items-center gap-1.5 rounded-lg border border-stone-200 px-2 py-1">
+                    <span className="w-8 text-[10px] font-medium text-stone-400">{label}</span>
+                    <input
+                      type="number"
+                      value={Math.round(value)}
+                      onChange={(e) =>
+                        updateComponentFrame(selected.id, { [field]: Number(e.target.value) }, true)
+                      }
+                      className="w-full text-right text-xs outline-none"
+                    />
+                  </label>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-3 gap-1 pt-1">
+                <button
+                  type="button"
+                  onClick={() => alignSelected('left')}
+                  className="rounded border border-stone-200 py-1 text-[10px] hover:bg-stone-50"
+                >
+                  Align L
+                </button>
+                <button
+                  type="button"
+                  onClick={() => alignSelected('center-h')}
+                  className="rounded border border-stone-200 py-1 text-[10px] hover:bg-stone-50"
+                >
+                  Center X
+                </button>
+                <button
+                  type="button"
+                  onClick={() => alignSelected('right')}
+                  className="rounded border border-stone-200 py-1 text-[10px] hover:bg-stone-50"
+                >
+                  Align R
+                </button>
+              </div>
+            </div>
+
+            {/* Component Content Controls */}
+            <div className="space-y-2.5 border-b border-stone-100 pb-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+                Content
+              </div>
+
+              {selected.type === 'shape' && p.shapeKind === 'vector-asset' ? (
+                <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50/70 p-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10.5px] font-semibold text-stone-700">
+                      Vector Theme Colors
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateStyle({
+                          color: undefined,
+                          backgroundColor: 'transparent',
+                          borderColor: undefined,
+                        })
+                      }
+                      className="text-[10px] font-semibold text-[var(--accent-text)] hover:underline"
+                    >
+                      Follow Theme
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <label className="flex flex-col items-center gap-1 rounded-lg border border-stone-200 bg-white p-1.5 text-[9.5px] text-stone-500">
+                      <input
+                        type="color"
+                        value={s.color ?? document.theme.primaryColor}
+                        onChange={(e) => updateStyle({ color: e.target.value })}
+                        className="h-5 w-7 cursor-pointer border-0"
+                      />
+                      <span>Primary</span>
+                    </label>
+                    <label className="flex flex-col items-center gap-1 rounded-lg border border-stone-200 bg-white p-1.5 text-[9.5px] text-stone-500">
+                      <input
+                        type="color"
+                        value={
+                          s.backgroundColor && s.backgroundColor !== 'transparent'
+                            ? s.backgroundColor
+                            : document.theme.secondaryColor
+                        }
+                        onChange={(e) => updateStyle({ backgroundColor: e.target.value })}
+                        className="h-5 w-7 cursor-pointer border-0"
+                      />
+                      <span>Secondary</span>
+                    </label>
+                    <label className="flex flex-col items-center gap-1 rounded-lg border border-stone-200 bg-white p-1.5 text-[9.5px] text-stone-500">
+                      <input
+                        type="color"
+                        value={s.borderColor ?? document.theme.accentColor}
+                        onChange={(e) => updateStyle({ borderColor: e.target.value })}
+                        className="h-5 w-7 cursor-pointer border-0"
+                      />
+                      <span>Accent</span>
+                    </label>
+                  </div>
+                </div>
+              ) : selected.type === 'shape' && (
+                <div className="space-y-2">
+                  <label className="block text-[10px] font-medium text-[var(--muted)]">
+                    Shape Geometry
+                    <select
+                      value={String(p.shapeKind ?? 'rectangle')}
+                      onChange={(e) => updateProp('shapeKind', e.target.value)}
+                      className="mt-0.5 w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs text-stone-900"
+                    >
+                      <option value="rectangle">Rectangle</option>
+                      <option value="rounded">Rounded Rectangle</option>
+                      <option value="pill">Pill / Capsule</option>
+                      <option value="circle">Circle</option>
+                      <option value="oval">Oval</option>
+                      <option value="arch">Wedding Arch</option>
+                      <option value="triangle">Triangle</option>
+                      <option value="diamond">Diamond</option>
+                      <option value="pentagon">Pentagon</option>
+                      <option value="hexagon">Hexagon</option>
+                      <option value="octagon">Octagon</option>
+                      <option value="star">5-Point Star</option>
+                      <option value="heart">Heart</option>
+                      <option value="blob">Organic Blob</option>
+                      <option value="ribbon">Ribbon Banner</option>
+                    </select>
+                  </label>
+                </div>
+              )}
+
+              {selected.type === 'text' && (
+                <div className="space-y-2">
+                  <textarea
+                    rows={3}
+                    value={String(p.text ?? '')}
+                    onChange={(e) => updateProp('text', e.target.value)}
+                    className="w-full rounded-lg border border-stone-200 p-2 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateProp('text', `${String(p.text ?? '')} {{guest.name}}`.trim())
+                    }
+                    className="rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100"
+                  >
+                    + Insert {'{{guest.name}}'} token
+                  </button>
+                </div>
+              )}
+
+              {selected.type === 'image' && (
+                <div className="space-y-2">
+                  <input
+                    type="url"
+                    value={String(p.src ?? '')}
+                    onChange={(e) => updateProp('src', e.target.value)}
+                    placeholder="Image URL"
+                    className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={s.objectFit}
+                      onChange={(e) =>
+                        updateStyle({ objectFit: e.target.value as 'cover' | 'contain' | 'fill' | 'none' })
+                      }
+                      className="rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs"
+                    >
+                      <option value="cover">Cover</option>
+                      <option value="contain">Contain</option>
+                      <option value="fill">Fill</option>
+                    </select>
+                    <select
+                      value={s.imageMask}
+                      onChange={(e) =>
+                        updateStyle({
+                          imageMask: e.target.value as 'none' | 'circle' | 'arch' | 'rounded' | 'diamond' | 'pill',
+                        })
+                      }
+                      className="rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs"
+                    >
+                      <option value="none">No Mask</option>
+                      <option value="arch">Arch Mask</option>
+                      <option value="circle">Circle</option>
+                      <option value="pill">Pill</option>
+                      <option value="diamond">Diamond</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {selected.type === 'button' && (() => {
+                const rawHref = String(p.href ?? '');
+                const actionType = String(
+                  p.actionType ??
+                    (rawHref === '#rsvp'
+                      ? 'rsvp'
+                      : rawHref.startsWith('http')
+                        ? 'url'
+                        : 'next-page')
+                );
+                return (
+                  <div className="space-y-2.5">
+                    <label className="block text-[10px] font-medium text-stone-500">
+                      Teks Tombol
+                      <input
+                        type="text"
+                        value={String(p.label ?? '')}
+                        onChange={(e) => updateProp('label', e.target.value)}
+                        placeholder="Contoh: Buka Undangan"
+                        className="mt-0.5 w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs text-stone-900"
+                      />
+                    </label>
+
+                    <label className="block text-[10px] font-medium text-stone-500">
+                      Aksi Saat Diklik
+                      <select
+                        value={actionType}
+                        onChange={(e) => updateProp('actionType', e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs text-stone-900"
+                      >
+                        <option value="next-page">Halaman Selanjutnya (Next Page)</option>
+                        <option value="prev-page">Halaman Sebelumnya (Prev Page)</option>
+                        <option value="goto-page">Ke Halaman Tertentu...</option>
+                        <option value="url">Buka Link Eksternal (URL)</option>
+                        <option value="rsvp">Scroll ke Bagian RSVP</option>
+                        <option value="none">Tidak Ada Aksi</option>
+                      </select>
+                    </label>
+
+                    {actionType === 'goto-page' && (
+                      <label className="block text-[10px] font-medium text-stone-500">
+                        Pilih Halaman Tujuan
+                        <select
+                          value={String(p.targetPageIndex ?? 0)}
+                          onChange={(e) => updateProp('targetPageIndex', Number(e.target.value))}
+                          className="mt-0.5 w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs text-stone-900"
+                        >
+                          {document.pages.map((pg, idx) => (
+                            <option key={pg.id} value={idx}>
+                              Page {idx + 1} · {pg.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+
+                    {actionType === 'url' && (
+                      <div className="space-y-1.5">
+                        <label className="block text-[10px] font-medium text-stone-500">
+                          URL Tujuan
+                          <input
+                            type="url"
+                            value={rawHref}
+                            onChange={(e) => updateProp('href', e.target.value)}
+                            placeholder="https://maps.google.com/..."
+                            className="mt-0.5 w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs text-stone-900"
+                          />
+                        </label>
+                        <label className="flex items-center gap-1.5 text-[11px] text-stone-600">
+                          <input
+                            type="checkbox"
+                            checked={p.openInNewTab !== false}
+                            onChange={(e) => updateProp('openInNewTab', e.target.checked)}
+                          />
+                          <span>Buka di tab baru</span>
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {selected.type === 'countdown' && (
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    value={String(p.label ?? '')}
+                    onChange={(e) => updateProp('label', e.target.value)}
+                    placeholder="Countdown heading"
+                    className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                  />
+                  <input
+                    type="datetime-local"
+                    value={String(p.targetDate ?? '').slice(0, 16)}
+                    onChange={(e) => updateProp('targetDate', e.target.value)}
+                    className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                  />
+                </div>
+              )}
+
+              {selected.type === 'event-info' && (
+                <div className="space-y-1.5">
+                  {(['title', 'dateText', 'timeText', 'venueName', 'address', 'dressCode'] as const).map(
+                    (field) => (
+                      <input
+                        key={field}
+                        type="text"
+                        value={String(p[field] ?? '')}
+                        onChange={(e) => updateProp(field, e.target.value)}
+                        placeholder={field}
+                        className="w-full rounded-lg border border-stone-200 px-2 py-1 text-xs"
+                      />
+                    )
+                  )}
+                </div>
+              )}
+
+              {selected.type === 'gallery' && (
+                <div className="space-y-2">
+                  <select
+                    value={String(p.layoutMode ?? 'grid')}
+                    onChange={(e) => updateProp('layoutMode', e.target.value)}
+                    className="w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs"
+                  >
+                    <option value="grid">Grid Gallery</option>
+                    <option value="masonry">Masonry Gallery</option>
+                    <option value="carousel">Carousel</option>
+                    <option value="fullscreen-slider">Fullscreen Slider</option>
+                    <option value="horizontal-slider">Horizontal Slider</option>
+                  </select>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="text-[11px]">
+                      Columns
+                      <input
+                        type="number"
+                        min={1}
+                        max={4}
+                        value={Number(p.columns ?? 3)}
+                        onChange={(e) => updateProp('columns', Number(e.target.value))}
+                        className="mt-0.5 w-full rounded border border-stone-200 px-2 py-1"
+                      />
+                    </label>
+                    <label className="text-[11px]">
+                      Gap (px)
+                      <input
+                        type="number"
+                        min={0}
+                        max={32}
+                        value={Number(p.gap ?? 10)}
+                        onChange={(e) => updateProp('gap', Number(e.target.value))}
+                        className="mt-0.5 w-full rounded border border-stone-200 px-2 py-1"
+                      />
+                    </label>
+                  </div>
+                  <label className="flex items-center justify-between text-[11px]">
+                    <span>Autoplay</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(p.autoplay)}
+                      onChange={(e) => updateProp('autoplay', e.target.checked)}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between text-[11px]">
+                    <span>Lightbox on click</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(p.lightbox ?? true)}
+                      onChange={(e) => updateProp('lightbox', e.target.checked)}
+                    />
+                  </label>
+                </div>
+              )}
+
+              {selected.type === 'rsvp' && (
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    value={String(p.heading ?? '')}
+                    onChange={(e) => updateProp('heading', e.target.value)}
+                    placeholder="RSVP Heading"
+                    className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={String(p.customQuestion ?? '')}
+                    onChange={(e) => updateProp('customQuestion', e.target.value)}
+                    placeholder="Custom question (optional)"
+                    className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                  />
+                </div>
+              )}
+
+              {selected.type === 'custom-html' && (
+                <div className="space-y-1.5">
+                  <textarea
+                    rows={5}
+                    value={String(p.html ?? '')}
+                    onChange={(e) => updateProp('html', e.target.value)}
+                    className="w-full rounded-lg border border-stone-200 p-2 font-mono text-[11px]"
+                  />
+                  <p className="text-[10px] text-stone-400">
+                    Rendered inside an isolated sandbox iframe. Scripts are stripped.
+                  </p>
+                </div>
+              )}
+
+              {selected.type === 'video' && (
+                <div className="space-y-2">
+                  <input
+                    type="url"
+                    value={String(p.youtubeUrl ?? '')}
+                    onChange={(e) => updateProp('youtubeUrl', e.target.value)}
+                    placeholder="YouTube URL (optional)"
+                    className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                  />
+                  <input
+                    type="url"
+                    value={String(p.src ?? '')}
+                    onChange={(e) => updateProp('src', e.target.value)}
+                    placeholder="Or direct MP4/WebM URL"
+                    className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Typography */}
+            {(selected.type === 'text' || selected.type === 'button' || selected.type === 'countdown') && (
+              <div className="space-y-2.5 border-b border-stone-100 pb-4">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+                  Typography
+                </div>
+                <select
+                  value={s.typography?.fontFamily ?? document.theme.headingFont}
+                  onChange={(e) => updateTypo({ fontFamily: e.target.value })}
+                  className="w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs"
+                >
+                  {availableFonts.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-[10px] text-stone-500">
+                    Size ({breakpoint})
+                    <input
+                      type="number"
+                      min={8}
+                      max={180}
+                      value={
+                        breakpoint === 'mobile'
+                          ? s.typography?.mobileFontSize ?? s.typography?.fontSize ?? 16
+                          : s.typography?.fontSize ?? 16
+                      }
+                      onChange={(e) =>
+                        updateTypo(
+                          breakpoint === 'mobile'
+                            ? { mobileFontSize: Number(e.target.value) }
+                            : { fontSize: Number(e.target.value) }
+                        )
+                      }
+                      className="mt-0.5 w-full rounded border border-stone-200 px-2 py-1 text-xs text-stone-900"
+                    />
+                  </label>
+                  <label className="text-[10px] text-stone-500">
+                    Weight
+                    <select
+                      value={String(s.typography?.fontWeight ?? 400)}
+                      onChange={(e) => updateTypo({ fontWeight: Number(e.target.value) })}
+                      className="mt-0.5 w-full rounded border border-stone-200 bg-white px-2 py-1 text-xs text-stone-900"
+                    >
+                      <option value="300">Light (300)</option>
+                      <option value="400">Regular (400)</option>
+                      <option value="500">Medium (500)</option>
+                      <option value="600">Semibold (600)</option>
+                      <option value="700">Bold (700)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="flex gap-1">
+                  {(
+                    [
+                      ['left', AlignLeft],
+                      ['center', AlignCenter],
+                      ['right', AlignRight],
+                    ] as const
+                  ).map(([align, Icon]) => (
+                    <button
+                      key={align}
+                      type="button"
+                      onClick={() => updateTypo({ textAlign: align })}
+                      className={`flex flex-1 items-center justify-center rounded-lg border py-1.5 ${
+                        s.typography?.textAlign === align
+                          ? 'border-stone-900 bg-stone-900 text-white'
+                          : 'border-stone-200 text-stone-600'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Fill, Stroke & Effects */}
+            <div className="space-y-3 border-b border-stone-100 pb-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+                Fill & Color
+              </div>
+
+              {/* Fill Mode: Solid / Gradient / None */}
+              <div className="grid grid-cols-3 gap-1 rounded-lg bg-stone-100 p-0.5 text-[10.5px] font-semibold">
+                {(
+                  [
+                    {
+                      id: 'solid',
+                      label: 'Solid',
+                      active: !s.backgroundGradient && s.backgroundColor !== 'transparent',
+                      onClick: () =>
+                        updateStyle({
+                          backgroundGradient: undefined,
+                          backgroundColor:
+                            s.backgroundColor && s.backgroundColor !== 'transparent'
+                              ? s.backgroundColor
+                              : document.theme.secondaryColor,
+                        }),
+                    },
+                    {
+                      id: 'gradient',
+                      label: 'Gradient',
+                      active: Boolean(s.backgroundGradient),
+                      onClick: () =>
+                        updateStyle({
+                          backgroundGradient:
+                            s.backgroundGradient ||
+                            'linear-gradient(135deg, #f2662a 0%, #f5b895 100%)',
+                        }),
+                    },
+                    {
+                      id: 'none',
+                      label: 'No Fill',
+                      active: !s.backgroundGradient && s.backgroundColor === 'transparent',
+                      onClick: () =>
+                        updateStyle({
+                          backgroundGradient: undefined,
+                          backgroundColor: 'transparent',
+                        }),
+                    },
+                  ] as const
+                ).map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={mode.onClick}
+                    className={`rounded-md py-1 transition-colors ${
+                      mode.active
+                        ? 'bg-white text-stone-900 shadow-xs'
+                        : 'text-stone-500 hover:text-stone-800'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+
+              {s.backgroundGradient ? (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    'linear-gradient(135deg, #f2662a 0%, #f5b895 100%)',
+                    'linear-gradient(135deg, #faf7f2 0%, #d8c8b0 100%)',
+                    'linear-gradient(135deg, #171f31 0%, #3a4f7a 100%)',
+                    'linear-gradient(135deg, #dce5dc 0%, #9ab59e 100%)',
+                    'linear-gradient(135deg, #f3d7cc 0%, #c98878 100%)',
+                    'linear-gradient(135deg, #e5d4b3 0%, #b08b4f 100%)',
+                  ].map((grad) => (
+                    <button
+                      key={grad}
+                      type="button"
+                      onClick={() => updateStyle({ backgroundGradient: grad })}
+                      className={`h-7 rounded-lg border transition-transform hover:scale-105 ${
+                        s.backgroundGradient === grad
+                          ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30'
+                          : 'border-stone-200'
+                      }`}
+                      style={{ backgroundImage: grad }}
+                      title="Apply gradient fill"
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  {selected.type !== 'shape' && (
+                    <label className="flex items-center justify-between rounded-lg border border-stone-200 px-2 py-1">
+                      <span className="text-[11px]">Text</span>
+                      <input
+                        type="color"
+                        value={s.color ?? document.theme.textColor}
+                        onChange={(e) => updateStyle({ color: e.target.value })}
+                        className="h-5 w-6 cursor-pointer border-0"
+                      />
+                    </label>
+                  )}
+                  <label
+                    className={`flex items-center justify-between rounded-lg border border-stone-200 px-2 py-1 ${
+                      selected.type === 'shape' ? 'col-span-2' : ''
+                    }`}
+                  >
+                    <span className="text-[11px]">Fill Color</span>
+                    <input
+                      type="color"
+                      value={
+                        s.backgroundColor && s.backgroundColor !== 'transparent'
+                          ? s.backgroundColor
+                          : '#ffffff'
+                      }
+                      onChange={(e) =>
+                        updateStyle({ backgroundColor: e.target.value, backgroundGradient: undefined })
+                      }
+                      className="h-5 w-6 cursor-pointer border-0"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {/* Stroke Controls */}
+              <div className="space-y-2 border-t border-stone-100 pt-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+                    Stroke
+                  </span>
+                  {s.borderWidth > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => updateStyle({ borderWidth: 0 })}
+                      className="text-[10px] font-semibold text-stone-400 hover:text-stone-700"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="flex items-center justify-between rounded-lg border border-stone-200 px-2 py-1">
+                    <span className="text-[11px]">Color</span>
+                    <input
+                      type="color"
+                      value={s.borderColor ?? document.theme.primaryColor}
+                      onChange={(e) =>
+                        updateStyle({
+                          borderColor: e.target.value,
+                          borderWidth: s.borderWidth > 0 ? s.borderWidth : 2,
+                          borderStyle: s.borderStyle === 'none' ? 'solid' : s.borderStyle,
+                        })
+                      }
+                      className="h-5 w-6 cursor-pointer border-0"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-1 rounded-lg border border-stone-200 px-2 py-1">
+                    <span className="text-[10px] text-stone-500">Width</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={24}
+                      value={s.borderWidth}
+                      onChange={(e) =>
+                        updateStyle({
+                          borderWidth: Number(e.target.value),
+                          borderColor: s.borderColor ?? document.theme.primaryColor,
+                          borderStyle: s.borderStyle === 'none' ? 'solid' : s.borderStyle,
+                        })
+                      }
+                      className="w-11 text-right text-xs text-stone-900 outline-none"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1">
+                  {(['solid', 'dashed', 'dotted'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() =>
+                        updateStyle({
+                          borderStyle: st,
+                          borderWidth: s.borderWidth > 0 ? s.borderWidth : 2,
+                          borderColor: s.borderColor ?? document.theme.primaryColor,
+                        })
+                      }
+                      className={`rounded-lg border py-1 text-[10.5px] font-medium capitalize transition-colors ${
+                        s.borderWidth > 0 && s.borderStyle === st
+                          ? 'border-stone-900 bg-stone-900 text-white'
+                          : 'border-stone-200 text-stone-600 hover:bg-stone-50'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="block text-[11px]">
+                  <span className="flex justify-between text-stone-600">
+                    <span>Corner Radius</span>
+                    <span>{s.borderRadius}px</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={200}
+                    value={Math.min(200, s.borderRadius)}
+                    onChange={(e) => updateStyle({ borderRadius: Number(e.target.value) })}
+                    className="mt-1 w-full"
+                  />
+                </label>
+              </div>
+
+              {/* Effects Controls */}
+              <div className="space-y-2.5 border-t border-stone-100 pt-3">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+                  Effects
+                </div>
+
+                {/* Shadow & Glow Presets */}
+                <div className="space-y-1">
+                  <div className="text-[10px] font-medium text-stone-500">Shadow & Glow</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        { label: 'None', value: '' },
+                        { label: 'Soft', value: '0 8px 20px rgba(0, 0, 0, 0.12)' },
+                        { label: 'Elevated', value: '0 16px 32px rgba(0, 0, 0, 0.22)' },
+                        { label: 'Hard', value: '6px 6px 0px rgba(23, 31, 49, 0.25)' },
+                        { label: 'Glow', value: '0 0 22px rgba(242, 102, 42, 0.45)' },
+                        { label: 'Inner Ring', value: 'inset 0 0 0 2px rgba(255, 255, 255, 0.45)' },
+                      ] as const
+                    ).map((preset) => {
+                      const active = (s.boxShadow ?? '') === preset.value;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => updateStyle({ boxShadow: preset.value || undefined })}
+                          className={`rounded-lg border py-1 text-[10px] font-medium transition-colors ${
+                            active
+                              ? 'border-stone-900 bg-stone-900 text-white'
+                              : 'border-stone-200 text-stone-600 hover:bg-stone-50'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <label className="block text-[11px]">
+                  <span className="flex justify-between text-stone-600">
+                    <span>Opacity</span>
+                    <span>{Math.round(s.opacity * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0.05}
+                    max={1}
+                    step={0.05}
+                    value={s.opacity}
+                    onChange={(e) => updateStyle({ opacity: Number(e.target.value) })}
+                    className="mt-1 w-full"
+                  />
+                </label>
+
+                <label className="block text-[11px]">
+                  <span className="flex justify-between text-stone-600">
+                    <span>Layer Blur</span>
+                    <span>{s.filterBlur ?? 0}px</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={24}
+                    step={1}
+                    value={s.filterBlur ?? 0}
+                    onChange={(e) => updateStyle({ filterBlur: Number(e.target.value) })}
+                    className="mt-1 w-full"
+                  />
+                </label>
+
+                <label className="block text-[11px]">
+                  <span className="flex justify-between text-stone-600">
+                    <span>Glass Backdrop Blur</span>
+                    <span>{s.backdropBlur ?? 0}px</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={24}
+                    step={1}
+                    value={s.backdropBlur ?? 0}
+                    onChange={(e) => updateStyle({ backdropBlur: Number(e.target.value) })}
+                    className="mt-1 w-full"
+                  />
+                </label>
+
+                <label className="block text-[10px] text-stone-500">
+                  Blend Mode
+                  <select
+                    value={s.blendMode ?? 'normal'}
+                    onChange={(e) =>
+                      updateStyle({
+                        blendMode: e.target.value as
+                          | 'normal'
+                          | 'multiply'
+                          | 'screen'
+                          | 'overlay'
+                          | 'soft-light'
+                          | 'darken'
+                          | 'lighten',
+                      })
+                    }
+                    className="mt-0.5 w-full rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs text-stone-900"
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="multiply">Multiply</option>
+                    <option value="screen">Screen</option>
+                    <option value="overlay">Overlay</option>
+                    <option value="soft-light">Soft Light</option>
+                    <option value="darken">Darken</option>
+                    <option value="lighten">Lighten</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            {/* Quick Link to Dedicated Animations Panel */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                  Animations ({selected.animations.length})
+                </span>
+                {selected.animations.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={triggerReplay}
+                    className="inline-flex items-center gap-1 rounded-full bg-[var(--panel)] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[var(--panel-2)]"
+                  >
+                    <Play className="h-2.5 w-2.5" />
+                    <span>Play</span>
+                  </button>
+                )}
+              </div>
+
+              {selected.animations.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {selected.animations.map((a) => (
+                    <span
+                      key={a.id}
+                      className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]"
+                    >
+                      {ANIMATION_PRESET_LABELS[a.preset]}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={openAnimationsPanel}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--line-2)] bg-[var(--card-2)] py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
+              >
+                <Wand2 className="h-3.5 w-3.5 text-[var(--accent)]" />
+                <span>Open Animations Panel</span>
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+    </div>
+  );
+}
