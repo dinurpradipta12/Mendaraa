@@ -24,6 +24,7 @@ import { getProjectHandle } from '../../core/utils/tokens';
 import { useAuthStore } from '../../services/authStore';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { SlidingPillGroup } from '../../components/ui/SlidingPillGroup';
+import { PageRenderer } from '../../components/renderer/PageRenderer';
 import {
   CircularHealthRing,
   SplineAreaChart,
@@ -42,6 +43,86 @@ function getGreeting(): string {
   if (hour < 12) return 'Good morning';
   if (hour < 18) return 'Good afternoon';
   return 'Good evening';
+}
+
+function InvitationSlideThumbnail({ project }: { project: ProjectRecord }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ width: number; height: number }>({
+    width: 360,
+    height: 204,
+  });
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setBox({ width: Math.round(rect.width), height: Math.round(rect.height) });
+      }
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const firstPage = project.document.pages[0];
+  const hasSlideContent =
+    Boolean(firstPage) &&
+    (firstPage.components.some((c) => !c.hidden) ||
+      firstPage.background.type === 'image' ||
+      firstPage.background.type === 'video' ||
+      firstPage.background.type === 'gradient');
+
+  if (!firstPage || !hasSlideContent) {
+    return (
+      <div
+        ref={containerRef}
+        className="flex h-full w-full items-center justify-center p-5"
+        style={{
+          backgroundColor:
+            firstPage?.background.type === 'color'
+              ? firstPage.background.color
+              : project.document.theme.backgroundColor,
+          color: project.document.theme.textColor,
+        }}
+      >
+        <div className="text-center">
+          <div
+            className="text-[10px] font-bold uppercase tracking-[0.2em]"
+            style={{ color: project.document.theme.primaryColor }}
+          >
+            {project.eventType}
+          </div>
+          <div
+            className="mt-1 line-clamp-1 text-2xl font-semibold"
+            style={{ fontFamily: project.document.theme.headingFont }}
+          >
+            {project.name}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      className="pointer-events-none h-full w-full overflow-hidden transition-transform duration-300 group-hover:scale-[1.02]"
+    >
+      <PageRenderer
+        page={firstPage}
+        theme={project.document.theme}
+        breakpoint="desktop"
+        mode="preview"
+        viewportSize={box}
+        seamless
+        guest={{ displayName: 'Tamu Undangan' }}
+      />
+    </div>
+  );
 }
 
 export function DashboardPage() {
@@ -897,29 +978,13 @@ export function DashboardPage() {
                   key={project.id}
                   className="group flex flex-col overflow-hidden rounded-[18px] bg-[var(--card)] shadow-[inset_0_0_0_1px_var(--line)] transition-all hover:bg-[var(--card-2)]/40"
                 >
-                  <div
-                    className="relative flex h-32 items-center justify-center p-5"
-                    style={{
-                      backgroundColor: project.document.theme.backgroundColor,
-                      color: project.document.theme.textColor,
-                    }}
+                  <Link
+                    to={`/app/editor/${project.id}`}
+                    className="relative block h-52 overflow-hidden border-b border-[var(--line)] bg-[var(--well)]"
                   >
-                    <div className="text-center">
-                      <div
-                        className="text-[10px] font-bold uppercase tracking-[0.2em]"
-                        style={{ color: project.document.theme.primaryColor }}
-                      >
-                        {project.eventType}
-                      </div>
-                      <div
-                        className="mt-1 line-clamp-1 text-2xl font-semibold"
-                        style={{ fontFamily: project.document.theme.headingFont }}
-                      >
-                        {project.name}
-                      </div>
-                    </div>
+                    <InvitationSlideThumbnail project={project} />
                     <span
-                      className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize"
+                      className="absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize shadow-sm backdrop-blur-sm"
                       style={{ backgroundColor: pill.bg, color: pill.text }}
                     >
                       <span
@@ -928,7 +993,7 @@ export function DashboardPage() {
                       />
                       {project.status}
                     </span>
-                  </div>
+                  </Link>
 
                   <div className="flex flex-1 flex-col justify-between p-4">
                     <div>
