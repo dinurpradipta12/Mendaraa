@@ -484,7 +484,8 @@ export function ContextualEditingBar() {
     <div
       role="toolbar"
       aria-label="Editing tools"
-      className="flex h-10 shrink-0 items-center justify-center border-b border-[var(--line)] bg-[var(--card)] px-3 shadow-2xs"
+      onPointerDown={(e) => e.stopPropagation()}
+      className="pointer-events-auto absolute left-1/2 top-8 z-30 flex max-w-[calc(100%-2.5rem)] -translate-x-1/2 items-center rounded-2xl border border-[var(--line-2)] bg-[var(--card)]/95 px-2.5 py-1.5 shadow-[0_14px_38px_-10px_rgba(15,24,42,0.24)] backdrop-blur-md"
     >
       <div
         className="flex max-w-full items-center gap-1.5 overflow-x-auto"
