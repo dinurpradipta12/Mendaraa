@@ -323,14 +323,17 @@ export function LeftSidebar({
       const asset = await repository.uploadAsset(user, file, 'font', 'Fonts');
       const familyName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
       addMediaAsset(asset);
-      addCustomFont({
+      const savedFont = await repository.saveCustomFont(user, {
         id: generateId('fnt'),
         familyName,
         format,
         url: asset.url,
         weight: '400',
         style: 'normal',
+        sizeBytes: file.size,
+        source: 'upload',
       });
+      addCustomFont(savedFont);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Font upload failed');
     } finally {

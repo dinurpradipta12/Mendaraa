@@ -66,7 +66,16 @@ export function FontLoader({ document: doc }: FontLoaderProps) {
       otf: 'opentype',
     };
 
-    styleEl.textContent = fonts
+    const seen = new Set<string>();
+    const uniqueFonts = fonts.filter((f) => {
+      if (!f.url || !f.familyName) return false;
+      const key = `${f.familyName.toLowerCase()}|${f.weight}|${f.style}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    styleEl.textContent = uniqueFonts
       .map(
         (f) =>
           `@font-face { font-family: "${f.familyName.replace(/"/g, '')}"; src: url("${f.url}") format("${formatMap[f.format]}"); font-weight: ${f.weight}; font-style: ${f.style}; font-display: swap; }`

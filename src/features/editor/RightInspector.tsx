@@ -1,16 +1,22 @@
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlignCenter,
   AlignHorizontalDistributeCenter,
   AlignLeft,
   AlignRight,
   AlignVerticalDistributeCenter,
+  Laptop,
   Play,
+  Upload,
   Wand2,
   X,
 } from 'lucide-react';
 import { getPageContentBounds, GOOGLE_FONT_CATALOG, resolveFrame } from '../../core/document/defaults';
 import { ANIMATION_PRESET_LABELS } from '../../core/animation/engine';
+import { repository } from '../../services/repository';
+import { useAuthStore } from '../../services/authStore';
 import { useEditorStore } from './editorStore';
+import { FontPickerModal, type SyncedFontItem } from './FontPickerModal';
 
 type FadeMaskDirection = 'to top' | 'to bottom' | 'to right' | 'to left' | 'edges' | 'vignette';
 
@@ -111,6 +117,7 @@ function parseFadeMaskGradient(grad?: string): {
 }
 
 export function InspectorContent() {
+  const { user } = useAuthStore();
   const {
     document,
     activePageId,
@@ -126,7 +133,90 @@ export function InspectorContent() {
     ungroupSelected,
     triggerReplay,
     openAnimationsPanel,
+    addCustomFont,
   } = useEditorStore();
+
+  const [syncedFonts, setSyncedFonts] = useState<SyncedFontItem[]>([]);
+  const [fontModal, setFontModal] = useState<{
+    open: boolean;
+    tab: 'upload' | 'local';
+    target: 'single' | 'group';
+  }>({ open: false, tab: 'upload', target: 'single' });
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    repository
+      .listCustomFonts(user)
+      .then((list) => {
+        if (active) setSyncedFonts(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  // Inject @font-face for account-level synced fonts so they preview in editor immediately
+  useEffect(() => {
+    const styleId = 'mendaraa-synced-account-fonts';
+    let el = window.document.getElementById(styleId) as HTMLStyleElement | null;
+    if (syncedFonts.length === 0) {
+      el?.remove();
+      return;
+    }
+    if (!el) {
+      el = window.document.createElement('style');
+      el.id = styleId;
+      window.document.head.appendChild(el);
+    }
+    const fmt: Record<SyncedFontItem['format'], string> = {
+      woff2: 'woff2',
+      woff: 'woff',
+      ttf: 'truetype',
+      otf: 'opentype',
+    };
+    el.textContent = syncedFonts
+      .map(
+        (f) =>
+          `@font-face { font-family: "${f.familyName.replace(/"/g, '')}"; src: url("${f.url}") format("${fmt[f.format]}"); font-weight: ${f.weight}; font-style: ${f.style}; font-display: swap; }`
+      )
+      .join('\n');
+  }, [syncedFonts]);
+
+  const customFontFamilies = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const f of [...(document?.customFonts ?? []), ...syncedFonts]) {
+      const key = f.familyName.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(f.familyName);
+      }
+    }
+    return list;
+  }, [document?.customFonts, syncedFonts]);
+
+  const ensureFontAttachedToDocument = (familyName: string) => {
+    if (!document) return;
+    const existsInDoc = document.customFonts.some(
+      (f) => f.familyName.toLowerCase() === familyName.toLowerCase()
+    );
+    if (existsInDoc) return;
+    const synced = syncedFonts.find(
+      (f) => f.familyName.toLowerCase() === familyName.toLowerCase()
+    );
+    if (synced) {
+      addCustomFont({
+        id: synced.id,
+        familyName: synced.familyName,
+        format: synced.format,
+        url: synced.url,
+        weight: synced.weight,
+        style: synced.style,
+      });
+    }
+  };
 
   if (!document || selectedIds.length === 0) {
     return (
@@ -145,11 +235,6 @@ export function InspectorContent() {
     selectedIds.length === 1
       ? page.components.find((c) => c.id === selectedIds[0]) ?? null
       : null;
-
-  const availableFonts = [
-    ...document.customFonts.map((f) => f.familyName),
-    ...GOOGLE_FONT_CATALOG,
-  ];
 
   return (
     <div>
@@ -320,6 +405,7 @@ export function InspectorContent() {
 
             const applyGroupFont = (fontFamily: string) => {
               if (!fontFamily || textLikeComps.length === 0) return;
+              ensureFontAttachedToDocument(fontFamily);
               pushSnapshot();
               for (const cmp of textLikeComps) {
                 updateComponent(
@@ -406,23 +492,54 @@ export function InspectorContent() {
 
                 {/* Group Font Family */}
                 {textLikeComps.length > 0 && (
-                  <label className="block space-y-1 text-[10.5px]">
-                    <span className="font-medium text-stone-500">Font Semua Teks di Group</span>
-                    <select
-                      value={currentFont}
-                      onChange={(e) => applyGroupFont(e.target.value)}
-                      className="w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs text-stone-900"
-                    >
-                      <option value="" disabled>
-                        Pilih Font...
-                      </option>
-                      {availableFonts.map((font) => (
-                        <option key={font} value={font}>
-                          {font}
+                  <div className="space-y-1.5">
+                    <label className="block space-y-1 text-[10.5px]">
+                      <span className="font-medium text-stone-500">Font Semua Teks di Group</span>
+                      <select
+                        value={currentFont}
+                        onChange={(e) => applyGroupFont(e.target.value)}
+                        className="w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs text-stone-900"
+                      >
+                        <option value="" disabled>
+                          Pilih Font...
                         </option>
-                      ))}
-                    </select>
-                  </label>
+                        {customFontFamilies.length > 0 && (
+                          <optgroup label="My Fonts (Synced)">
+                            {customFontFamilies.map((font) => (
+                              <option key={`my-${font}`} value={font}>
+                                {font}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        <optgroup label="Google Fonts">
+                          {GOOGLE_FONT_CATALOG.map((font) => (
+                            <option key={`g-${font}`} value={font}>
+                              {font}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setFontModal({ open: true, tab: 'upload', target: 'group' })}
+                        className="inline-flex items-center justify-center gap-1 rounded-lg border border-stone-200 bg-stone-50 py-1 text-[10px] font-semibold text-stone-700 hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                      >
+                        <Upload className="h-3 w-3" />
+                        <span>Upload Font</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFontModal({ open: true, tab: 'local', target: 'group' })}
+                        className="inline-flex items-center justify-center gap-1 rounded-lg border border-stone-200 bg-stone-50 py-1 text-[10px] font-semibold text-stone-700 hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                      >
+                        <Laptop className="h-3 w-3" />
+                        <span>Font Lokal</span>
+                      </button>
+                    </div>
+                  </div>
                 )}
 
                 {/* Group Opacity */}
@@ -1028,15 +1145,47 @@ export function InspectorContent() {
                 </div>
                 <select
                   value={s.typography?.fontFamily ?? document.theme.headingFont}
-                  onChange={(e) => updateTypo({ fontFamily: e.target.value })}
+                  onChange={(e) => {
+                    ensureFontAttachedToDocument(e.target.value);
+                    updateTypo({ fontFamily: e.target.value });
+                  }}
                   className="w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs"
                 >
-                  {availableFonts.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
+                  {customFontFamilies.length > 0 && (
+                    <optgroup label="My Fonts (Synced)">
+                      {customFontFamilies.map((f) => (
+                        <option key={`my-${f}`} value={f}>
+                          {f}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Google Fonts">
+                    {GOOGLE_FONT_CATALOG.map((f) => (
+                      <option key={`g-${f}`} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setFontModal({ open: true, tab: 'upload', target: 'single' })}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-stone-200 bg-stone-50 py-1 text-[10px] font-semibold text-stone-700 hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  >
+                    <Upload className="h-3 w-3" />
+                    <span>Upload Font</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFontModal({ open: true, tab: 'local', target: 'single' })}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-stone-200 bg-stone-50 py-1 text-[10px] font-semibold text-stone-700 hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  >
+                    <Laptop className="h-3 w-3" />
+                    <span>Font Lokal</span>
+                  </button>
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-[10px] text-stone-500">
                     Size ({breakpoint})
@@ -1665,6 +1814,67 @@ export function InspectorContent() {
           </div>
         );
       })()}
+
+      <FontPickerModal
+        open={fontModal.open}
+        initialTab={fontModal.tab}
+        onClose={() => setFontModal((m) => ({ ...m, open: false }))}
+        syncedFonts={syncedFonts}
+        onSyncedFontsChange={setSyncedFonts}
+        onSelectFont={(font) => {
+          if (fontModal.target === 'group' && selectedIds.length > 1) {
+            const targets = page.components.filter(
+              (c) =>
+                selectedIds.includes(c.id) &&
+                (c.type === 'text' || c.type === 'button' || Boolean(c.style.typography))
+            );
+            if (targets.length > 0) {
+              pushSnapshot();
+              for (const cmp of targets) {
+                updateComponent(
+                  cmp.id,
+                  (c) => ({
+                    ...c,
+                    style: {
+                      ...c.style,
+                      typography: {
+                        fontSize: c.style.typography?.fontSize ?? 16,
+                        fontWeight: c.style.typography?.fontWeight ?? 400,
+                        lineHeight: c.style.typography?.lineHeight ?? 1.4,
+                        letterSpacing: c.style.typography?.letterSpacing ?? 0,
+                        textAlign: c.style.typography?.textAlign ?? 'center',
+                        textTransform: c.style.typography?.textTransform ?? 'none',
+                        textDecoration: c.style.typography?.textDecoration ?? 'none',
+                        ...(c.style.typography ?? {}),
+                        fontFamily: font.familyName,
+                      },
+                    },
+                  }),
+                  false
+                );
+              }
+            }
+          } else if (selected) {
+            updateComponent(selected.id, (c) => ({
+              ...c,
+              style: {
+                ...c.style,
+                typography: {
+                  fontSize: c.style.typography?.fontSize ?? 16,
+                  fontWeight: c.style.typography?.fontWeight ?? 400,
+                  lineHeight: c.style.typography?.lineHeight ?? 1.4,
+                  letterSpacing: c.style.typography?.letterSpacing ?? 0,
+                  textAlign: c.style.typography?.textAlign ?? 'center',
+                  textTransform: c.style.typography?.textTransform ?? 'none',
+                  textDecoration: c.style.typography?.textDecoration ?? 'none',
+                  ...(c.style.typography ?? {}),
+                  fontFamily: font.familyName,
+                },
+              },
+            }));
+          }
+        }}
+      />
     </div>
   );
 }

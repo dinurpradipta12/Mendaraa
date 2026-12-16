@@ -2055,7 +2055,12 @@ export const repository = {
     kind: 'image' | 'audio' | 'video' | 'font',
     folder = 'All Media'
   ): Promise<MediaAssetRef> {
-    const maxBytes = kind === 'audio' ? 15 * 1024 * 1024 : kind === 'font' ? 5 * 1024 * 1024 : 10 * 1024 * 1024;
+    const maxBytes =
+      kind === 'audio'
+        ? 15 * 1024 * 1024
+        : kind === 'font'
+          ? 15 * 1024 * 1024
+          : 10 * 1024 * 1024;
     if (file.size > maxBytes) {
       throw new Error(`File exceeds max allowed size (${Math.round(maxBytes / (1024 * 1024))} MB).`);
     }
@@ -2112,6 +2117,178 @@ export const repository = {
       sizeBytes: file.size,
       createdAt: new Date().toISOString(),
     };
+  },
+
+  // --- CUSTOM & LOCAL FONT CLOUD SYNC ---
+  async listCustomFonts(user: AuthUser): Promise<
+    Array<{
+      id: string;
+      familyName: string;
+      format: 'woff2' | 'woff' | 'ttf' | 'otf';
+      url: string;
+      weight: string;
+      style: string;
+      source: 'upload' | 'local-sync';
+    }>
+  > {
+    const cacheKey = `mendaraa_custom_fonts_${user.id}`;
+    const readLocal = () => {
+      try {
+        const raw = localStorage.getItem(cacheKey);
+        return raw ? (JSON.parse(raw) as Array<{
+          id: string;
+          familyName: string;
+          format: 'woff2' | 'woff' | 'ttf' | 'otf';
+          url: string;
+          weight: string;
+          style: string;
+          source: 'upload' | 'local-sync';
+        }>) : [];
+      } catch {
+        return [];
+      }
+    };
+
+    const sb = getSupabaseClient();
+    if (sb) {
+      const { data, error } = await sb
+        .from('custom_fonts')
+        .select('id, family_name, format, file_url, font_weight, font_style, source')
+        .order('created_at', { ascending: false });
+
+      if (!error && Array.isArray(data)) {
+        const mapped = data.map((row) => ({
+          id: String(row.id),
+          familyName: String(row.family_name),
+          format: (['woff2', 'woff', 'ttf', 'otf'].includes(String(row.format))
+            ? String(row.format)
+            : 'ttf') as 'woff2' | 'woff' | 'ttf' | 'otf',
+          url: String(row.file_url),
+          weight: String(row.font_weight ?? '400'),
+          style: String(row.font_style ?? 'normal'),
+          source: (row.source === 'local-sync' ? 'local-sync' : 'upload') as
+            | 'upload'
+            | 'local-sync',
+        }));
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(mapped));
+        } catch {
+          // ignore quota
+        }
+        return mapped;
+      }
+    }
+    return readLocal();
+  },
+
+  async saveCustomFont(
+    user: AuthUser,
+    font: {
+      id?: string;
+      familyName: string;
+      format: 'woff2' | 'woff' | 'ttf' | 'otf';
+      url: string;
+      weight?: string;
+      style?: string;
+      sizeBytes?: number;
+      source?: 'upload' | 'local-sync';
+    }
+  ): Promise<{
+    id: string;
+    familyName: string;
+    format: 'woff2' | 'woff' | 'ttf' | 'otf';
+    url: string;
+    weight: string;
+    style: string;
+    source: 'upload' | 'local-sync';
+  }> {
+    const cacheKey = `mendaraa_custom_fonts_${user.id}`;
+    const weight = font.weight ?? '400';
+    const style = font.style ?? 'normal';
+    const source = font.source ?? 'upload';
+    const sb = getSupabaseClient();
+
+    let saved = {
+      id: font.id || generateId('fnt'),
+      familyName: font.familyName.trim(),
+      format: font.format,
+      url: font.url,
+      weight,
+      style,
+      source,
+    };
+
+    if (sb) {
+      const workspaces = await this.listWorkspaces(user).catch(() => []);
+      const activeWsId = this.getActiveWorkspaceId(user);
+      const validWs =
+        workspaces.find((w) => w.id === activeWsId)?.id ||
+        workspaces[0]?.id ||
+        user.workspaceId;
+
+      const { data, error } = await sb
+        .from('custom_fonts')
+        .insert({
+          workspace_id: validWs,
+          owner_id: user.id,
+          family_name: saved.familyName,
+          font_weight: weight,
+          font_style: style,
+          format: saved.format,
+          file_url: saved.url,
+          source,
+          size_bytes: font.sizeBytes ?? 0,
+        })
+        .select('id, family_name, format, file_url, font_weight, font_style, source')
+        .maybeSingle();
+
+      if (!error && data) {
+        saved = {
+          id: String(data.id),
+          familyName: String(data.family_name),
+          format: saved.format,
+          url: String(data.file_url),
+          weight: String(data.font_weight ?? weight),
+          style: String(data.font_style ?? style),
+          source: data.source === 'local-sync' ? 'local-sync' : 'upload',
+        };
+      }
+    }
+
+    try {
+      const existing = await this.listCustomFonts(user).catch(() => []);
+      const deduped = [
+        saved,
+        ...existing.filter(
+          (f) => f.familyName.toLowerCase() !== saved.familyName.toLowerCase()
+        ),
+      ];
+      localStorage.setItem(cacheKey, JSON.stringify(deduped));
+    } catch {
+      // ignore
+    }
+
+    return saved;
+  },
+
+  async deleteCustomFont(user: AuthUser, fontId: string): Promise<void> {
+    const cacheKey = `mendaraa_custom_fonts_${user.id}`;
+    const sb = getSupabaseClient();
+    if (sb) {
+      await sb.from('custom_fonts').delete().eq('id', fontId);
+    }
+    try {
+      const raw = localStorage.getItem(cacheKey);
+      if (raw) {
+        const list = JSON.parse(raw) as Array<{ id: string }>;
+        localStorage.setItem(
+          cacheKey,
+          JSON.stringify(list.filter((f) => f.id !== fontId))
+        );
+      }
+    } catch {
+      // ignore
+    }
   },
 };
 
