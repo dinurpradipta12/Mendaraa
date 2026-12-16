@@ -157,7 +157,7 @@ async function hashLocalPassword(password: string): Promise<string> {
 function normalizeAuthIdentifier(identifier: string): string {
   const clean = identifier.trim().toLowerCase();
   if (!clean) return '';
-  return clean.includes('@') ? clean : `${clean}@mendaraa.local`;
+  return clean.includes('@') ? clean : `${clean}@mendaraa.com`;
 }
 
 export const repository = {
@@ -233,13 +233,25 @@ export const repository = {
   },
 
   async login(emailOrUsername: string, password: string): Promise<AuthUser> {
-    const cleanEmail = normalizeAuthIdentifier(emailOrUsername);
+    const rawIdentifier = emailOrUsername.trim().toLowerCase();
+    const cleanEmail = normalizeAuthIdentifier(rawIdentifier);
     const sb = getSupabaseClient();
     if (sb) {
-      const { data, error } = await sb.auth.signInWithPassword({
+      let { data, error } = await sb.auth.signInWithPassword({
         email: cleanEmail,
         password,
       });
+      // Legacy fallback if an older Supabase account was created with @mendaraa.local
+      if ((error || !data.user) && !rawIdentifier.includes('@')) {
+        const legacyAttempt = await sb.auth.signInWithPassword({
+          email: `${rawIdentifier}@mendaraa.local`,
+          password,
+        });
+        if (!legacyAttempt.error && legacyAttempt.data.user) {
+          data = legacyAttempt.data;
+          error = null;
+        }
+      }
       if (error || !data.user) {
         throw new Error(error?.message || 'Invalid credentials');
       }
@@ -251,13 +263,13 @@ export const repository = {
     const db = readLocalDb();
     // Ensure default studio account (Arunika) is provisioned in any fresh browser localStorage
     if (
-      cleanEmail === 'arunika@mendaraa.local' &&
-      !db.users.some((u) => u.email === 'arunika@mendaraa.local')
+      cleanEmail === 'arunika@mendaraa.com' &&
+      !db.users.some((u) => u.email === 'arunika@mendaraa.com')
     ) {
       const defaultHash = await hashLocalPassword('Ar4925');
       db.users.push({
         id: 'usr_arunika_default',
-        email: 'arunika@mendaraa.local',
+        email: 'arunika@mendaraa.com',
         fullName: 'Arunika',
         workspaceId: 'ws_arunika_default',
         passwordHash: defaultHash,

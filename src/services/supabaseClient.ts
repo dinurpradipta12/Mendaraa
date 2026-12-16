@@ -4,6 +4,7 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
 
 export function isSupabaseConfigured(): boolean {
+  if (import.meta.env.MODE === 'test') return false;
   return Boolean(
     supabaseUrl &&
       supabaseAnonKey &&
