@@ -33,6 +33,7 @@ import { ModalDialog } from '../../components/ui/ModalDialog';
 import { SlidingPillGroup } from '../../components/ui/SlidingPillGroup';
 import { useEditorStore } from './editorStore';
 import { LeftSidebar, TopToolsBar } from './LeftSidebar';
+import { ContextualEditingBar } from './ContextualEditingBar';
 import { CanvasWorkspace } from './CanvasWorkspace';
 import { RightPreviewSidebar } from './RightPreviewSidebar';
 import { AnimationTimeline } from './AnimationTimeline';
@@ -644,6 +645,9 @@ export function EditorPage() {
           setToolRequest((prev) => ({ type, seq: (prev?.seq ?? 0) + 1 }))
         }
       />
+
+      {/* Separate Contextual Editing Tools Bar (visible when any object/group is active) */}
+      <ContextualEditingBar />
 
       {/* Main 3-Column Editor Workspace */}
       <div className="flex min-h-0 flex-1 overflow-hidden">

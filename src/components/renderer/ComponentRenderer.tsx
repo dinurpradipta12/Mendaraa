@@ -718,6 +718,7 @@ export function ComponentRenderer({
     fontFamily: typo?.fontFamily,
     fontSize: fontSize ? `${fontSize}px` : undefined,
     fontWeight: typo?.fontWeight,
+    fontStyle: typo?.fontStyle,
     lineHeight: typo?.lineHeight,
     letterSpacing: scaledLetterSpacing !== undefined ? `${scaledLetterSpacing}px` : undefined,
     textAlign: typo?.textAlign,

@@ -140,6 +140,7 @@ export const TypographyStyleSchema = z.object({
   tabletFontSize: z.number().min(8).max(240).optional(),
   mobileFontSize: z.number().min(8).max(240).optional(),
   fontWeight: z.union([z.number(), z.string()]).default(400),
+  fontStyle: z.enum(['normal', 'italic']).default('normal').optional(),
   lineHeight: z.number().min(0.6).max(4).default(1.4),
   letterSpacing: z.number().min(-10).max(40).default(0),
   textAlign: z.enum(['left', 'center', 'right', 'justify']).default('center'),
