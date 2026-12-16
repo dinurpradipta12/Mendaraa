@@ -24,6 +24,13 @@ import type {
 } from '../../core/document/schema';
 import { ANIMATION_PRESET_LABELS } from '../../core/animation/engine';
 import { useEditorStore } from './editorStore';
+import {
+  ComponentTypeIconBadge,
+  DEFAULT_SELECTED_TRACK_COLOR,
+  DEFAULT_TRACK_COLOR,
+  getComponentDisplayLabel,
+  WARM_TRACK_COLORS,
+} from './layerDisplay';
 
 const DEFAULT_CUSTOM_KEYFRAMES: KeyframeStep[] = [
   { offset: 0, opacity: 0, translateX: 0, translateY: 24, scale: 0.95, rotate: 0, blur: 0 },
@@ -78,8 +85,23 @@ export function AnimationTimeline({
   const [isPlaying, setIsPlaying] = useState(false);
   const [loopPlayback, setLoopPlayback] = useState(false);
   const [selectedTrackKey, setSelectedTrackKey] = useState<string | null>(null);
+  const [colorPickerTrackKey, setColorPickerTrackKey] = useState<string | null>(null);
   const [targetLayerId, setTargetLayerId] = useState<string>('');
   const [quickPreset, setQuickPreset] = useState<AnimationPreset>('slide-up');
+
+  useEffect(() => {
+    if (!colorPickerTrackKey) return;
+    const handleClose = () => setColorPickerTrackKey(null);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setColorPickerTrackKey(null);
+    };
+    window.addEventListener('pointerdown', handleClose);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', handleClose);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [colorPickerTrackKey]);
 
   const rulerRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
@@ -497,7 +519,7 @@ export function AnimationTimeline({
               >
                 {page.components.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}
+                    {getComponentDisplayLabel(c)}
                   </option>
                 ))}
               </select>
@@ -595,7 +617,7 @@ export function AnimationTimeline({
         >
           {/* Sticky Scrubbable Time Ruler */}
           <div className="sticky top-0 z-10 mb-1.5 flex items-center bg-[var(--card)] pt-2 pb-1">
-            <div className="w-40 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+            <div className="w-48 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
               Layer / Effect
             </div>
             <div
@@ -628,13 +650,19 @@ export function AnimationTimeline({
             </div>
           ) : (
             <div className="space-y-1.5">
-              {tracks.map(({ key, cmp, anim }) => {
+              {tracks.map(({ key, cmp, anim }, trackIdx) => {
                 const leftPct = Math.min(96, (anim.delayMs / timelineSpanMs) * 100);
                 const widthPct = Math.max(
                   3.5,
                   Math.min(100 - leftPct, (anim.durationMs / timelineSpanMs) * 100)
                 );
                 const isTrackSelected = activeTrack?.key === key;
+                const displayLabel = getComponentDisplayLabel(cmp);
+                const barColor =
+                  anim.trackColor ||
+                  (isTrackSelected ? DEFAULT_SELECTED_TRACK_COLOR : DEFAULT_TRACK_COLOR);
+                const isColorPickerOpen = colorPickerTrackKey === key;
+                const openUpward = tracks.length > 2 && trackIdx >= tracks.length - 2;
 
                 return (
                   <div
@@ -647,26 +675,89 @@ export function AnimationTimeline({
                       isTrackSelected ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--card-2)]'
                     }`}
                   >
-                    <div className="flex w-38 shrink-0 items-center justify-between gap-1">
-                      <div className="min-w-0">
-                        <div className="truncate text-[11px] font-semibold text-[var(--ink)]">
-                          {cmp.name}
-                        </div>
-                        <div className="truncate text-[9.5px] text-[var(--muted)]">
-                          {ANIMATION_PRESET_LABELS[anim.preset]} · {anim.trigger}
+                    <div className="flex w-46 shrink-0 items-center justify-between gap-1.5">
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                        <ComponentTypeIconBadge cmp={cmp} active={isTrackSelected} />
+                        <div className="min-w-0 flex-1">
+                          <div
+                            title={displayLabel}
+                            className="truncate text-[11px] font-semibold text-[var(--ink)]"
+                          >
+                            {displayLabel}
+                          </div>
+                          <div className="truncate text-[9.5px] text-[var(--muted)]">
+                            {ANIMATION_PRESET_LABELS[anim.preset]} · {anim.trigger}
+                          </div>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        aria-label="Delete animation track"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          deleteAnimation(cmp.id, anim.id);
-                        }}
-                        className="rounded p-1 text-[var(--muted)] hover:bg-[var(--bad-soft)] hover:text-[var(--bad)]"
+
+                      <div
+                        className="relative flex shrink-0 items-center gap-0.5"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
+                        <button
+                          type="button"
+                          aria-label="Ubah warna track animasi"
+                          title="Ganti warna track (warm flat color)"
+                          onClick={() =>
+                            setColorPickerTrackKey(isColorPickerOpen ? null : key)
+                          }
+                          className="flex h-5 w-5 items-center justify-center rounded-md border border-[var(--line)] bg-white transition hover:border-[var(--line-2)]"
+                        >
+                          <span
+                            className="h-3 w-3 rounded-full shadow-inner"
+                            style={{ backgroundColor: barColor }}
+                          />
+                        </button>
+
+                        {isColorPickerOpen && (
+                          <div
+                            className={`absolute right-0 z-30 w-40 rounded-xl border border-[var(--line-2)] bg-white p-2 shadow-lg ${
+                              openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+                            }`}
+                          >
+                            <div className="mb-1.5 text-[9.5px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                              Warna Track
+                            </div>
+                            <div className="grid grid-cols-4 gap-1.5">
+                              {WARM_TRACK_COLORS.map((swatch) => {
+                                const isCurrent =
+                                  barColor.toLowerCase() === swatch.hex.toLowerCase();
+                                return (
+                                  <button
+                                    key={swatch.id}
+                                    type="button"
+                                    title={swatch.label}
+                                    aria-label={`Pilih warna ${swatch.label}`}
+                                    onClick={() => {
+                                      updateAnimation(cmp.id, anim.id, {
+                                        trackColor: swatch.hex,
+                                      });
+                                      setColorPickerTrackKey(null);
+                                    }}
+                                    className={`h-6 w-6 rounded-lg transition hover:scale-110 ${
+                                      isCurrent
+                                        ? 'ring-2 ring-[var(--ink)] ring-offset-1'
+                                        : 'ring-1 ring-black/10'
+                                    }`}
+                                    style={{ backgroundColor: swatch.hex }}
+                                  />
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          aria-label="Delete animation track"
+                          onClick={() => deleteAnimation(cmp.id, anim.id)}
+                          className="rounded p-1 text-[var(--muted)] hover:bg-[var(--bad-soft)] hover:text-[var(--bad)]"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="relative h-6 flex-1 rounded bg-[var(--well)]">
@@ -684,12 +775,14 @@ export function AnimationTimeline({
                             e.currentTarget.parentElement as HTMLDivElement
                           )
                         }
-                        className={`group absolute top-0.5 bottom-0.5 flex cursor-grab items-center justify-between rounded px-2 text-[9.5px] font-semibold shadow-xs active:cursor-grabbing ${
-                          isTrackSelected
-                            ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
-                            : 'bg-[var(--panel)] text-white'
+                        className={`group absolute top-0.5 bottom-0.5 flex cursor-grab items-center justify-between rounded px-2 text-[9.5px] font-semibold text-white shadow-xs transition-shadow active:cursor-grabbing ${
+                          isTrackSelected ? 'ring-2 ring-[#D9653B]/50 ring-offset-1' : ''
                         }`}
-                        style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                        style={{
+                          left: `${leftPct}%`,
+                          width: `${widthPct}%`,
+                          backgroundColor: barColor,
+                        }}
                       >
                         <span className="truncate">{anim.durationMs}ms</span>
 
@@ -698,7 +791,7 @@ export function AnimationTimeline({
                             <span
                               key={kfIdx}
                               title={`Keyframe ${Math.round(kf.offset * 100)}%`}
-                              className="pointer-events-none absolute top-1/2 z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-[#151c28] bg-amber-300"
+                              className="pointer-events-none absolute top-1/2 z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-[#5c3d2e] bg-amber-200"
                               style={{ left: `${kf.offset * 100}%` }}
                             />
                           ))}
@@ -713,7 +806,7 @@ export function AnimationTimeline({
                             )
                           }
                           title="Drag to resize duration"
-                          className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize rounded-r hover:bg-black/25"
+                          className="absolute right-0 top-0 bottom-0 w-2 cursor-ew-resize rounded-r hover:bg-black/20"
                         />
                       </div>
                     </div>

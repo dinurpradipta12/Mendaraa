@@ -131,6 +131,7 @@ export const ComponentAnimationSchema = z.object({
   repeat: z.union([z.number().int().min(1).max(100), z.literal('infinite')]).default(1),
   playbackSpeed: z.number().min(0.25).max(4).default(1),
   keyframes: z.array(KeyframeStepSchema).optional(),
+  trackColor: z.string().optional(),
 });
 export type ComponentAnimation = z.infer<typeof ComponentAnimationSchema>;
 

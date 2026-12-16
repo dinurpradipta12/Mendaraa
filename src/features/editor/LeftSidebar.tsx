@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ComponentTypeIconBadge, getComponentDisplayLabel } from './layerDisplay';
 import {
   ArrowDown,
   ArrowUp,
@@ -915,11 +916,19 @@ export function LeftSidebar({
                             : 'border-[var(--line)] bg-white text-[var(--ink-2)] hover:bg-[var(--card-2)]'
                         }`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate font-semibold">{cmp.name}</div>
-                          <div className="text-[10px] text-[var(--muted)]">
-                            {cmp.type}
-                            {cmp.groupId ? ' · grouped' : ''}
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          <ComponentTypeIconBadge cmp={cmp} active={selected} />
+                          <div className="min-w-0 flex-1">
+                            <div
+                              title={getComponentDisplayLabel(cmp)}
+                              className="truncate font-semibold"
+                            >
+                              {getComponentDisplayLabel(cmp)}
+                            </div>
+                            <div className="text-[10px] text-[var(--muted)]">
+                              {cmp.type}
+                              {cmp.groupId ? ' · grouped' : ''}
+                            </div>
                           </div>
                         </div>
 
