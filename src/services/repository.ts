@@ -846,29 +846,43 @@ export const repository = {
 
     const db = readLocalDb();
     const idx = db.projects.findIndex((p) => p.id === projectId && p.ownerId === user.id);
-    if (idx === -1) throw new Error('Project not found or unauthorized');
+    const idbExisting =
+      idx === -1
+        ? (await idbListProjects<ProjectRecord>()).find(
+            (p) => p.id === projectId && p.ownerId === user.id
+          ) ?? null
+        : null;
+    const baseProject = idx !== -1 ? db.projects[idx] : idbExisting;
+
+    if (!baseProject) throw new Error('Project not found or unauthorized');
 
     const updated: ProjectRecord = {
-      ...db.projects[idx],
+      ...baseProject,
       name: meta?.name ?? validated.name,
-      status: meta?.status ?? db.projects[idx].status,
-      versionNumber: db.projects[idx].versionNumber + 1,
+      status: meta?.status ?? baseProject.status,
+      versionNumber: (baseProject.versionNumber ?? 1) + 1,
       document: validated,
       updatedAt: now,
     };
 
-    // Always persist full project (including embedded images) to IndexedDB so 5MB localStorage quota never loses photos
+    // Always persist full project (including embedded images & custom fonts) to IndexedDB so 5MB localStorage quota never fails saves
     await idbSaveProject(projectId, updated);
 
-    db.projects[idx] = updated;
+    if (idx !== -1) {
+      db.projects[idx] = updated;
+    } else {
+      db.projects.unshift(updated);
+    }
     const wroteFull = writeLocalDb(db);
     if (!wroteFull) {
-      // localStorage hit quota: keep project metadata synced in localStorage while full media-rich document lives in IndexedDB
-      db.projects[idx] = {
+      // localStorage hit quota: keep lightweight project metadata in localStorage while full media-rich document lives in IndexedDB
+      const targetIdx = idx !== -1 ? idx : 0;
+      db.projects[targetIdx] = {
         ...updated,
         document: {
           ...updated.document,
           mediaAssets: [],
+          customFonts: [],
         },
       };
       writeLocalDb(db);
