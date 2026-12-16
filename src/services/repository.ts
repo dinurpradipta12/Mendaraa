@@ -666,9 +666,22 @@ export const repository = {
       }
     }
 
-    const document = input.template
+    const rawDoc = input.template
       ? input.template.buildDocument(projectId, input.name)
       : createBlankDocument(projectId, input.name, safeEventType);
+
+    // Deduplicate customFonts by id/name to prevent redundant base64 bloat in imported JSON templates
+    const seenFontKeys = new Set<string>();
+    const dedupedCustomFonts = (rawDoc.customFonts ?? []).filter((f) => {
+      const k = f.id || f.familyName;
+      if (seenFontKeys.has(k)) return false;
+      seenFontKeys.add(k);
+      return true;
+    });
+    const document: InvitationDocument = {
+      ...rawDoc,
+      customFonts: dedupedCustomFonts,
+    };
 
     const record: ProjectRecord = {
       id: projectId,
@@ -702,6 +715,8 @@ export const repository = {
       return record;
     }
 
+    // Always persist to IndexedDB first (handles large 2MB+ imported JSON templates with embedded images/fonts)
+    await idbSaveProject(record.id, record);
     const db = readLocalDb();
     db.projects.unshift(record);
     writeLocalDb(db);
