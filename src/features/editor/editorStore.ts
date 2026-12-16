@@ -51,6 +51,9 @@ interface EditorState {
   backgroundSelectTick: number;
   openAnimationsPanelTick: number;
   aiProcessing: Record<string, { progress: number; stage: string; error?: string }>;
+  refineCutoutComponentId: string | null;
+  openCutoutRefiner: (componentId: string) => void;
+  closeCutoutRefiner: () => void;
   runAiBackgroundRemoval: (componentId: string) => Promise<void>;
   restoreOriginalImage: (componentId: string) => void;
 
@@ -201,6 +204,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   backgroundSelectTick: 0,
   openAnimationsPanelTick: 0,
   aiProcessing: {},
+  refineCutoutComponentId: null,
+  openCutoutRefiner: (componentId) => set({ refineCutoutComponentId: componentId }),
+  closeCutoutRefiner: () => set({ refineCutoutComponentId: null }),
 
   runAiBackgroundRemoval: async (componentId) => {
     const state = get();

@@ -40,6 +40,7 @@ import { RightPreviewSidebar } from './RightPreviewSidebar';
 import { AnimationTimeline } from './AnimationTimeline';
 import { FullScreenPreviewModal } from './FullScreenPreviewModal';
 import { WorkspaceLayoutModal } from './WorkspaceLayoutModal';
+import { CutoutRefinerModal } from './CutoutRefinerModal';
 import {
   loadActiveStudioLayout,
   persistActiveStudioLayout,
@@ -870,6 +871,9 @@ export function EditorPage() {
           </div>
         </form>
       </ModalDialog>
+
+      {/* AI Cutout Restore / Erase Brush Modal */}
+      <CutoutRefinerModal />
     </div>
   );
 }

@@ -18,6 +18,7 @@ import {
   Loader2,
   Lock,
   Minus,
+  Paintbrush,
   Plus,
   RotateCcw,
   Sparkles,
@@ -64,6 +65,7 @@ export function ContextualEditingBar() {
     aiProcessing,
     runAiBackgroundRemoval,
     restoreOriginalImage,
+    openCutoutRefiner,
   } = useEditorStore();
 
   if (!document || selectedIds.length === 0) return null;
@@ -567,6 +569,17 @@ export function ContextualEditingBar() {
                   </>
                 )}
               </button>
+              {hasSrc && !aiJob && (
+                <button
+                  type="button"
+                  onClick={() => openCutoutRefiner(selected.id)}
+                  title="Rapikan potongan dengan kuas Restore / Erase"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-emerald-300/80 bg-emerald-50 px-2 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                >
+                  <Paintbrush className="h-3 w-3" />
+                  <span>Rapikan</span>
+                </button>
+              )}
               {hasOriginal && !aiJob && (
                 <button
                   type="button"

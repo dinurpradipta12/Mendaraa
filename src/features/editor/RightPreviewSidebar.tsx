@@ -15,6 +15,7 @@ import {
   LockOpen,
   Monitor,
   Music,
+  Paintbrush,
   Pause,
   Play,
   RotateCcw,
@@ -129,6 +130,7 @@ export function RightPreviewSidebar({
     aiProcessing,
     runAiBackgroundRemoval,
     restoreOriginalImage,
+    openCutoutRefiner,
     pageTransitionPlayKey,
     setActivePage,
     updateComponent,
@@ -1275,6 +1277,17 @@ export function RightPreviewSidebar({
                                 </>
                               )}
                             </button>
+                            {hasSrc && !aiJob && (
+                              <button
+                                type="button"
+                                onClick={() => openCutoutRefiner(selectedComp.id)}
+                                title="Rapikan potongan dengan kuas Restore / Erase"
+                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/80 bg-emerald-50 px-2 py-1.5 text-[10.5px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                              >
+                                <Paintbrush className="h-3 w-3" />
+                                <span>Rapikan</span>
+                              </button>
+                            )}
                             {hasOrig && !aiJob && (
                               <button
                                 type="button"

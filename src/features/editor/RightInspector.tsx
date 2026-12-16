@@ -7,6 +7,7 @@ import {
   AlignVerticalDistributeCenter,
   Laptop,
   Loader2,
+  Paintbrush,
   Play,
   RotateCcw,
   Sparkles,
@@ -142,6 +143,7 @@ export function InspectorContent() {
     aiProcessing,
     runAiBackgroundRemoval,
     restoreOriginalImage,
+    openCutoutRefiner,
   } = useEditorStore();
 
   const [syncedFonts, setSyncedFonts] = useState<SyncedFontItem[]>([]);
@@ -895,6 +897,17 @@ export function InspectorContent() {
                           <Sparkles className="h-3.5 w-3.5 text-[#D9653B]" />
                           AI Cutout / Hapus Background
                         </span>
+                        {hasSrc && !aiJob && (
+                          <button
+                            type="button"
+                            onClick={() => openCutoutRefiner(selected.id)}
+                            title="Rapikan potongan dengan kuas Restore / Erase"
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/80 bg-emerald-50 px-2 py-1.5 text-[10.5px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                          >
+                            <Paintbrush className="h-3 w-3" />
+                            <span>Rapikan</span>
+                          </button>
+                        )}
                         {hasOrig && !aiJob && (
                           <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700">
                             PNG Transparan
@@ -923,6 +936,17 @@ export function InspectorContent() {
                             </>
                           )}
                         </button>
+                        {hasSrc && !aiJob && (
+                          <button
+                            type="button"
+                            onClick={() => openCutoutRefiner(selected.id)}
+                            title="Rapikan potongan dengan kuas Restore / Erase"
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/80 bg-emerald-50 px-2 py-1.5 text-[10.5px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                          >
+                            <Paintbrush className="h-3 w-3" />
+                            <span>Rapikan</span>
+                          </button>
+                        )}
                         {hasOrig && !aiJob && (
                           <button
                             type="button"
