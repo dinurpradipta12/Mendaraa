@@ -148,13 +148,38 @@ export function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+function compensateTranslateForRotation(frames: Keyframe[], parentRotationDeg: number): Keyframe[] {
+  if (!parentRotationDeg || Math.abs(parentRotationDeg) < 0.01) return frames;
+  const rad = (-parentRotationDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return frames.map((frame) => {
+    if (typeof frame.transform !== 'string' || !frame.transform.includes('translate3d(')) {
+      return frame;
+    }
+    const nextTransform = frame.transform.replace(
+      /translate3d\(\s*([-\d.]+)px\s*,\s*([-\d.]+)px\s*,\s*([-\d.]+)(?:px)?\s*\)/g,
+      (_match, xStr, yStr, zStr) => {
+        const tx = Number(xStr) || 0;
+        const ty = Number(yStr) || 0;
+        const rx = Number((tx * cos - ty * sin).toFixed(2));
+        const ry = Number((tx * sin + ty * cos).toFixed(2));
+        return `translate3d(${rx}px, ${ry}px, ${zStr})`;
+      }
+    );
+    return { ...frame, transform: nextTransform };
+  });
+}
+
 /**
  * Plays a WAAPI animation on an element while respecting prefers-reduced-motion.
  * When reduced motion is active, ensures the element remains in its visible final state.
+ * Pass `parentRotationDeg` if an ancestor applies CSS `rotate(...)` so linear slides stay axis-aligned in screen space.
  */
 export function playComponentAnimation(
   el: HTMLElement,
-  anim: ComponentAnimation
+  anim: ComponentAnimation,
+  parentRotationDeg = 0
 ): Animation | null {
   if (anim.preset === 'none' || typeof el.animate !== 'function') {
     return null;
@@ -172,5 +197,6 @@ export function playComponentAnimation(
   }
 
   const { frames, options } = resolveAnimation(anim);
-  return el.animate(frames, options);
+  const alignedFrames = compensateTranslateForRotation(frames, parentRotationDeg);
+  return el.animate(alignedFrames, options);
 }

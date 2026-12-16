@@ -1823,6 +1823,7 @@ export function CanvasWorkspace() {
                       contentBounds={contentBounds}
                       mode="editor"
                       animationPlayKey={animationPlayKey}
+                      parentRotation={frame.rotation}
                       guest={{ displayName: 'Budi Santoso', groupName: 'Family' }}
                     />
                   </div>

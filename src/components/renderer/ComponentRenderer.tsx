@@ -59,6 +59,10 @@ interface ComponentRendererProps {
   guest?: GuestContextInfo | null;
   animationPlayKey?: number;
   pageIndex?: number;
+  /** Applied inside the animation wrapper so linear animations (Slide Up, etc.) stay screen-aligned. */
+  rotation?: number;
+  /** When an ancestor (editor transform box) already applies rotation, compensate slide vectors in screen space. */
+  parentRotation?: number;
   onNavigatePage?: (pageIndex: number) => void;
   onOpenCover?: () => void;
   onSubmitRsvp?: (payload: RsvpSubmissionPayload) => Promise<void>;
@@ -629,6 +633,8 @@ export function ComponentRenderer({
   guest,
   animationPlayKey = 0,
   pageIndex = 0,
+  rotation = 0,
+  parentRotation = 0,
   onNavigatePage,
   onOpenCover,
   onSubmitRsvp,
@@ -645,21 +651,21 @@ export function ComponentRenderer({
     const running: Animation[] = [];
     for (const anim of component.animations) {
       if (anim.trigger === 'entrance' || anim.trigger === 'loop') {
-        const a = playComponentAnimation(el, anim);
+        const a = playComponentAnimation(el, anim, parentRotation);
         if (a) running.push(a);
       }
     }
     return () => {
       running.forEach((a) => a.cancel());
     };
-  }, [component.animations, animationPlayKey, mode]);
+  }, [component.animations, animationPlayKey, mode, parentRotation]);
 
   const handleTrigger = (trigger: 'hover' | 'click') => {
     const el = containerRef.current;
     if (!el) return;
     for (const anim of component.animations) {
       if (anim.trigger === trigger) {
-        playComponentAnimation(el, anim);
+        playComponentAnimation(el, anim, parentRotation);
       }
     }
   };
@@ -730,11 +736,17 @@ export function ComponentRenderer({
   return (
     <div
       ref={containerRef}
-      style={wrapperStyle}
-      className={`h-full w-full ${maskClass}`}
+      className="h-full w-full"
       onMouseEnter={() => handleTrigger('hover')}
       onClick={() => handleTrigger('click')}
     >
+      <div
+        style={{
+          ...wrapperStyle,
+          transform: rotation ? `rotate(${rotation}deg)` : undefined,
+        }}
+        className={`h-full w-full ${maskClass}`}
+      >
       {component.type === 'text' && (
         <div className="flex h-full w-full items-center justify-center whitespace-pre-wrap break-words">
           <span
@@ -1323,6 +1335,7 @@ export function ComponentRenderer({
           <p className="mt-1 text-xs opacity-75">{String(p.body ?? '')}</p>
         </div>
       )}
+      </div>
     </div>
   );
 }

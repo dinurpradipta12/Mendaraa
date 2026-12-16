@@ -182,7 +182,6 @@ export function PageRenderer({
                   top: frame.y,
                   width: frame.width,
                   height: frame.height,
-                  transform: frame.rotation ? `rotate(${frame.rotation}deg)` : undefined,
                   zIndex: cmp.zIndex,
                 }}
               >
@@ -195,6 +194,7 @@ export function PageRenderer({
                   mode={mode}
                   guest={guest}
                   pageIndex={page.order}
+                  rotation={frame.rotation}
                   onNavigatePage={onNavigatePage}
                   onOpenCover={onOpenCover}
                   onSubmitRsvp={onSubmitRsvp}
