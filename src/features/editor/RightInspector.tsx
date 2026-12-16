@@ -1250,6 +1250,36 @@ export function InspectorContent() {
                     </button>
                   ))}
                 </div>
+
+                {/* Text Shear (Skew) */}
+                <label className="block text-[10.5px]">
+                  <span className="flex items-center justify-between text-stone-600">
+                    <span>Shear / Kemiringan Teks</span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="font-mono font-semibold text-stone-900">
+                        {Math.round(s.typography?.shearDeg ?? 0)}°
+                      </span>
+                      {(s.typography?.shearDeg ?? 0) !== 0 && (
+                        <button
+                          type="button"
+                          onClick={() => updateTypo({ shearDeg: 0 })}
+                          className="text-[9.5px] font-semibold text-[var(--accent)] hover:underline"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </span>
+                  </span>
+                  <input
+                    type="range"
+                    min={-45}
+                    max={45}
+                    step={1}
+                    value={Math.round(s.typography?.shearDeg ?? 0)}
+                    onChange={(e) => updateTypo({ shearDeg: Number(e.target.value) })}
+                    className="mt-1 w-full accent-[var(--accent)]"
+                  />
+                </label>
               </div>
             )}
 

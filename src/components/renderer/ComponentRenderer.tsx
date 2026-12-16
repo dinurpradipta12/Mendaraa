@@ -737,7 +737,15 @@ export function ComponentRenderer({
     >
       {component.type === 'text' && (
         <div className="flex h-full w-full items-center justify-center whitespace-pre-wrap break-words">
-          <span className="w-full">{interpolateGuestText(String(p.text ?? ''), guest)}</span>
+          <span
+            className="w-full"
+            style={{
+              display: 'inline-block',
+              transform: typo?.shearDeg ? `skewX(${-typo.shearDeg}deg)` : undefined,
+            }}
+          >
+            {interpolateGuestText(String(p.text ?? ''), guest)}
+          </span>
         </div>
       )}
 

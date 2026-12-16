@@ -474,6 +474,25 @@ export function ContextualEditingBar() {
                 className="w-9 bg-transparent font-mono text-[11px] font-semibold text-[var(--ink)] outline-none"
               />
             </label>
+            <label
+              title="Shear / Kemiringan Teks (-45° s/d 45°)"
+              className="flex h-7 items-center gap-1 rounded-md border border-[var(--line-2)] bg-[var(--card-2)] px-1.5 text-[10px] font-semibold text-[var(--muted)]"
+            >
+              <span>Shear</span>
+              <input
+                type="number"
+                step={1}
+                min={-45}
+                max={45}
+                value={Math.round(typo?.shearDeg ?? 0)}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  if (Number.isFinite(n)) onTypo({ shearDeg: Math.max(-45, Math.min(45, Math.round(n))) });
+                }}
+                className="w-9 bg-transparent font-mono text-[11px] font-semibold text-[var(--ink)] outline-none"
+              />
+              <span>°</span>
+            </label>
           </>
         )}
       </>
