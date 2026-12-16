@@ -2290,14 +2290,14 @@ export function CanvasWorkspace() {
         </button>
       </div>
 
-      {/* Floating Group Isolation Mode Breadcrumb Bar */}
+      {/* Floating Group Isolation Mode Breadcrumb Bar (bottom-left, clear of top floating editing bar) */}
       {isolatedGroupId && (() => {
         const grp = page.groups.find((g) => g.id === isolatedGroupId);
         const memberCount = page.components.filter((c) => c.groupId === isolatedGroupId).length;
         return (
           <div
-            style={{ top: showRulers ? 30 : 12 }}
-            className="animate-btn-pop absolute left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[var(--panel)]/95 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-xl ring-1 ring-[var(--accent)]/60 backdrop-blur"
+            style={{ left: showRulers ? 30 : 14 }}
+            className="animate-btn-pop absolute bottom-3 z-30 flex items-center gap-2 rounded-full bg-[var(--panel)]/95 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-xl ring-1 ring-[var(--accent)]/60 backdrop-blur"
           >
             <button
               type="button"
