@@ -2290,6 +2290,195 @@ export const repository = {
       // ignore
     }
   },
+
+  // --- CUSTOMIZABLE STUDIO WORKSPACE LAYOUTS ---
+  async listStudioLayouts(user: AuthUser): Promise<
+    Array<{
+      id: string;
+      name: string;
+      config: {
+        showTopTools: boolean;
+        showLeftPanels: boolean;
+        showTimeline: boolean;
+        showPreview: boolean;
+        timelineDock: 'bottom' | 'left' | 'right';
+        previewDock: 'right' | 'left' | 'bottom';
+      };
+      isActive?: boolean;
+      updatedAt?: string;
+    }>
+  > {
+    const cacheKey = `mendaraa_saved_studio_layouts_${user.id}`;
+    const readLocal = () => {
+      try {
+        const raw = localStorage.getItem(cacheKey);
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    };
+
+    const sb = getSupabaseClient();
+    if (sb) {
+      const { data, error } = await sb
+        .from('user_studio_layouts')
+        .select('id, name, layout_config, is_active, updated_at')
+        .eq('owner_id', user.id)
+        .order('updated_at', { ascending: false });
+
+      if (!error && Array.isArray(data)) {
+        const mapped = data.map((row) => ({
+          id: String(row.id),
+          name: String(row.name),
+          config: row.layout_config as {
+            showTopTools: boolean;
+            showLeftPanels: boolean;
+            showTimeline: boolean;
+            showPreview: boolean;
+            timelineDock: 'bottom' | 'left' | 'right';
+            previewDock: 'right' | 'left' | 'bottom';
+          },
+          isActive: Boolean(row.is_active),
+          updatedAt: String(row.updated_at ?? ''),
+        }));
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(mapped));
+        } catch {
+          // ignore
+        }
+        return mapped;
+      }
+    }
+    return readLocal();
+  },
+
+  async saveStudioLayout(
+    user: AuthUser,
+    name: string,
+    config: {
+      showTopTools: boolean;
+      showLeftPanels: boolean;
+      showTimeline: boolean;
+      showPreview: boolean;
+      timelineDock: 'bottom' | 'left' | 'right';
+      previewDock: 'right' | 'left' | 'bottom';
+    }
+  ): Promise<{
+    id: string;
+    name: string;
+    config: typeof config;
+    isActive: boolean;
+    updatedAt: string;
+  }> {
+    const cacheKey = `mendaraa_saved_studio_layouts_${user.id}`;
+    const trimmed = name.trim() || 'Custom Layout';
+    const now = new Date().toISOString();
+    let saved = {
+      id: generateId('lay'),
+      name: trimmed,
+      config,
+      isActive: true,
+      updatedAt: now,
+    };
+
+    const sb = getSupabaseClient();
+    if (sb) {
+      await sb
+        .from('user_studio_layouts')
+        .update({ is_active: false })
+        .eq('owner_id', user.id);
+
+      const { data: existing } = await sb
+        .from('user_studio_layouts')
+        .select('id')
+        .eq('owner_id', user.id)
+        .ilike('name', trimmed)
+        .maybeSingle();
+
+      if (existing?.id) {
+        const { data } = await sb
+          .from('user_studio_layouts')
+          .update({
+            name: trimmed,
+            layout_config: config,
+            is_active: true,
+            updated_at: now,
+          })
+          .eq('id', existing.id)
+          .select('id, name, layout_config, is_active, updated_at')
+          .maybeSingle();
+        if (data) {
+          saved = {
+            id: String(data.id),
+            name: String(data.name),
+            config,
+            isActive: Boolean(data.is_active),
+            updatedAt: String(data.updated_at ?? now),
+          };
+        }
+      } else {
+        const { data } = await sb
+          .from('user_studio_layouts')
+          .insert({
+            owner_id: user.id,
+            name: trimmed,
+            layout_config: config,
+            is_active: true,
+            updated_at: now,
+          })
+          .select('id, name, layout_config, is_active, updated_at')
+          .maybeSingle();
+        if (data) {
+          saved = {
+            id: String(data.id),
+            name: String(data.name),
+            config,
+            isActive: Boolean(data.is_active),
+            updatedAt: String(data.updated_at ?? now),
+          };
+        }
+      }
+    }
+
+    try {
+      const list = await this.listStudioLayouts(user).catch(() => []);
+      const next = [
+        saved,
+        ...list
+          .filter((l) => l.name.toLowerCase() !== saved.name.toLowerCase())
+          .map((l) => ({ ...l, isActive: false })),
+      ];
+      localStorage.setItem(cacheKey, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+
+    return saved;
+  },
+
+  async deleteStudioLayout(user: AuthUser, layoutId: string): Promise<void> {
+    const cacheKey = `mendaraa_saved_studio_layouts_${user.id}`;
+    const sb = getSupabaseClient();
+    if (sb) {
+      await sb
+        .from('user_studio_layouts')
+        .delete()
+        .eq('id', layoutId)
+        .eq('owner_id', user.id);
+    }
+    try {
+      const raw = localStorage.getItem(cacheKey);
+      if (raw) {
+        const list = JSON.parse(raw) as Array<{ id: string }>;
+        localStorage.setItem(
+          cacheKey,
+          JSON.stringify(list.filter((l) => l.id !== layoutId))
+        );
+      }
+    } catch {
+      // ignore
+    }
+  },
 };
 
 function bumpPatchVersion(version: string): string {

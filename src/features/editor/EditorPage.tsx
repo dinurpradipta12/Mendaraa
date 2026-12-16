@@ -10,6 +10,7 @@ import {
   Eye,
   Globe,
   Grid,
+  LayoutGrid,
   Loader2,
   Magnet,
   Monitor,
@@ -38,6 +39,13 @@ import { CanvasWorkspace } from './CanvasWorkspace';
 import { RightPreviewSidebar } from './RightPreviewSidebar';
 import { AnimationTimeline } from './AnimationTimeline';
 import { FullScreenPreviewModal } from './FullScreenPreviewModal';
+import { WorkspaceLayoutModal } from './WorkspaceLayoutModal';
+import {
+  loadActiveStudioLayout,
+  persistActiveStudioLayout,
+  type SavedStudioLayout,
+  type StudioLayoutConfig,
+} from './workspaceLayout';
 
 export function EditorPage() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -68,8 +76,33 @@ export function EditorPage() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [layoutModalOpen, setLayoutModalOpen] = useState(false);
+  const [studioLayout, setStudioLayout] = useState<StudioLayoutConfig>(() =>
+    loadActiveStudioLayout()
+  );
+  const [savedLayouts, setSavedLayouts] = useState<SavedStudioLayout[]>([]);
   const [activeTopTool, setActiveTopTool] = useState<ComponentType | null>(null);
   const [toolRequest, setToolRequest] = useState<{ type: ComponentType; seq: number } | null>(null);
+
+  const updateStudioLayout = (next: StudioLayoutConfig) => {
+    setStudioLayout(next);
+    persistActiveStudioLayout(next);
+  };
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    repository
+      .listStudioLayouts(user)
+      .then((list) => {
+        if (!active) return;
+        setSavedLayouts(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user]);
   const [saveTplOpen, setSaveTplOpen] = useState(false);
   const [tplName, setTplName] = useState('');
   const [tplCat, setTplCat] = useState<TemplateCategory>('custom');
@@ -488,6 +521,20 @@ export function EditorPage() {
             >
               <Ruler className="h-3.5 w-3.5" />
             </button>
+            <button
+              type="button"
+              onClick={() => setLayoutModalOpen(true)}
+              title="Atur & Simpan Susunan Panel Studio (Layout)"
+              aria-label="Customize studio workspace layout"
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-all active:scale-95 ${
+                layoutModalOpen
+                  ? 'bg-[var(--accent)] text-white'
+                  : 'text-[var(--panel-muted)] hover:bg-[var(--panel-2)] hover:text-white'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span className="hidden 2xl:inline">Layout</span>
+            </button>
           </div>
         </div>
 
@@ -638,28 +685,96 @@ export function EditorPage() {
         </div>
       </header>
 
-      {/* Horizontal Single-Row Tools Strip */}
-      <TopToolsBar
-        activeTool={activeTopTool}
-        onSelectTool={(type) =>
-          setToolRequest((prev) => ({ type, seq: (prev?.seq ?? 0) + 1 }))
-        }
-      />
-
-      {/* Main 3-Column Editor Workspace */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <LeftSidebar
-          externalToolRequest={toolRequest}
-          onActiveToolChange={setActiveTopTool}
+      {/* Horizontal Single-Row Tools Strip (toggleable via Layout) */}
+      {studioLayout.showTopTools && (
+        <TopToolsBar
+          activeTool={activeTopTool}
+          onSelectTool={(type) =>
+            setToolRequest((prev) => ({ type, seq: (prev?.seq ?? 0) + 1 }))
+          }
         />
+      )}
+
+      {/* Dynamic Dockable Editor Workspace */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {studioLayout.showLeftPanels && (
+          <LeftSidebar
+            externalToolRequest={toolRequest}
+            onActiveToolChange={setActiveTopTool}
+          />
+        )}
+
+        {studioLayout.showPreview && studioLayout.previewDock === 'left' && (
+          <RightPreviewSidebar
+            dock="left"
+            onHide={() => updateStudioLayout({ ...studioLayout, showPreview: false })}
+          />
+        )}
+
+        {studioLayout.showTimeline && studioLayout.timelineDock === 'left' && (
+          <AnimationTimeline
+            dock="left"
+            onChangeDock={(dock) => updateStudioLayout({ ...studioLayout, timelineDock: dock })}
+            onHide={() => updateStudioLayout({ ...studioLayout, showTimeline: false })}
+          />
+        )}
+
         <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           {/* Floating Contextual Editing Tools Pill centered over canvas */}
           <ContextualEditingBar />
           <CanvasWorkspace />
-          <AnimationTimeline />
+          {studioLayout.showTimeline && studioLayout.timelineDock === 'bottom' && (
+            <AnimationTimeline
+              dock="bottom"
+              onChangeDock={(dock) => updateStudioLayout({ ...studioLayout, timelineDock: dock })}
+              onHide={() => updateStudioLayout({ ...studioLayout, showTimeline: false })}
+            />
+          )}
+          {studioLayout.showPreview && studioLayout.previewDock === 'bottom' && (
+            <RightPreviewSidebar
+              dock="bottom"
+              onHide={() => updateStudioLayout({ ...studioLayout, showPreview: false })}
+            />
+          )}
         </div>
-        <RightPreviewSidebar />
+
+        {studioLayout.showTimeline && studioLayout.timelineDock === 'right' && (
+          <AnimationTimeline
+            dock="right"
+            onChangeDock={(dock) => updateStudioLayout({ ...studioLayout, timelineDock: dock })}
+            onHide={() => updateStudioLayout({ ...studioLayout, showTimeline: false })}
+          />
+        )}
+
+        {studioLayout.showPreview && studioLayout.previewDock === 'right' && (
+          <RightPreviewSidebar
+            dock="right"
+            onHide={() => updateStudioLayout({ ...studioLayout, showPreview: false })}
+          />
+        )}
       </div>
+
+      {/* Customizable Workspace Layout Modal */}
+      <WorkspaceLayoutModal
+        open={layoutModalOpen}
+        onClose={() => setLayoutModalOpen(false)}
+        layout={studioLayout}
+        onChangeLayout={updateStudioLayout}
+        savedLayouts={savedLayouts}
+        onSaveLayout={async (name) => {
+          if (!user) return;
+          const saved = await repository.saveStudioLayout(user, name, studioLayout);
+          setSavedLayouts((prev) => [
+            saved,
+            ...prev.filter((l) => l.name.toLowerCase() !== saved.name.toLowerCase()),
+          ]);
+        }}
+        onDeleteSavedLayout={async (id) => {
+          if (!user) return;
+          await repository.deleteStudioLayout(user, id);
+          setSavedLayouts((prev) => prev.filter((l) => l.id !== id));
+        }}
+      />
 
       {/* Full-Screen Continuous Live Website Preview */}
       <FullScreenPreviewModal

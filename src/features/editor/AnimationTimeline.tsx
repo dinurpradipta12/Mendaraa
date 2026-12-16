@@ -5,6 +5,9 @@ import {
   Diamond,
   Film,
   GripHorizontal,
+  PanelBottom,
+  PanelLeft,
+  PanelRight,
   Pause,
   Play,
   Plus,
@@ -12,6 +15,7 @@ import {
   SkipBack,
   Square,
   Trash2,
+  X,
 } from 'lucide-react';
 import type {
   AnimationPreset,
@@ -30,7 +34,17 @@ const DEFAULT_CUSTOM_KEYFRAMES: KeyframeStep[] = [
  * Full-width Multi-Track Animation Timeline.
  * Detailed effect/preset gallery and keyframe property editing live in the Left Sidebar Inspector.
  */
-export function AnimationTimeline() {
+import type { TimelineDockPosition } from './workspaceLayout';
+
+export function AnimationTimeline({
+  dock = 'bottom',
+  onChangeDock,
+  onHide,
+}: {
+  dock?: TimelineDockPosition;
+  onChangeDock?: (dock: TimelineDockPosition) => void;
+  onHide?: () => void;
+} = {}) {
   const {
     document,
     activePageId,
@@ -49,6 +63,14 @@ export function AnimationTimeline() {
       return Number.isFinite(saved) && saved >= 76 && saved <= 460 ? saved : 160;
     } catch {
       return 160;
+    }
+  });
+  const [timelineSideWidth, setTimelineSideWidth] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('mendaraa_timeline_w'));
+      return Number.isFinite(saved) && saved >= 260 && saved <= 540 ? saved : 320;
+    } catch {
+      return 320;
     }
   });
   const [timelineSpanMs, setTimelineSpanMs] = useState(5000);
@@ -282,10 +304,30 @@ export function AnimationTimeline() {
   useEffect(() => {
     try {
       localStorage.setItem('mendaraa_timeline_h', String(timelineHeight));
+      localStorage.setItem('mendaraa_timeline_w', String(timelineSideWidth));
     } catch {
       // ignore
     }
-  }, [timelineHeight]);
+  }, [timelineHeight, timelineSideWidth]);
+
+  const isSideDocked = dock === 'left' || dock === 'right';
+
+  const startResizeSideWidth = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = timelineSideWidth;
+    const dir = dock === 'right' ? -1 : 1;
+    const onMove = (ev: PointerEvent) => {
+      const nextW = Math.max(260, Math.min(540, Math.round(startW + (ev.clientX - startX) * dir)));
+      setTimelineSideWidth(nextW);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
 
   const startResizeHeight = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -310,24 +352,47 @@ export function AnimationTimeline() {
   const playheadPct = Math.min(100, Math.max(0, (playheadMs / timelineSpanMs) * 100));
 
   return (
-    <div className="relative flex shrink-0 flex-col border-t border-[var(--line)] bg-[var(--card)] text-xs text-[var(--ink)]">
-      {/* Top Edge Drag-to-Resize Handle (same ergonomics as Right Preview Sidebar) */}
-      <div
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Resize animation timeline height"
-        title="Drag atas/bawah untuk ubah tinggi Animation Tracks (double-click untuk reset)"
-        onPointerDown={startResizeHeight}
-        onDoubleClick={() => {
-          setExpanded(true);
-          setTimelineHeight(160);
-        }}
-        className="group absolute -top-1.5 inset-x-0 z-20 flex h-3 cursor-row-resize items-center justify-center transition-colors hover:bg-[var(--accent)]/15"
-      >
-        <span className="flex h-2.5 w-10 items-center justify-center rounded-full bg-[var(--card)]/90 opacity-60 shadow-2xs ring-1 ring-[var(--line)] transition-all group-hover:opacity-100 group-hover:ring-[var(--accent)]">
-          <GripHorizontal className="h-3 w-3 text-[var(--muted)] group-hover:text-[var(--accent)]" />
-        </span>
-      </div>
+    <div
+      style={isSideDocked ? { width: timelineSideWidth } : undefined}
+      className={`relative flex shrink-0 flex-col bg-[var(--card)] text-xs text-[var(--ink)] ${
+        dock === 'right'
+          ? 'h-full border-l border-[var(--line)]'
+          : dock === 'left'
+            ? 'h-full border-r border-[var(--line)]'
+            : 'border-t border-[var(--line)]'
+      }`}
+    >
+      {/* Drag-to-Resize Handle (top when bottom-docked, inner vertical edge when side-docked) */}
+      {isSideDocked ? (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize animation timeline width"
+          title="Drag kiri/kanan untuk ubah lebar Animation Tracks"
+          onPointerDown={startResizeSideWidth}
+          onDoubleClick={() => setTimelineSideWidth(320)}
+          className={`absolute top-0 bottom-0 z-20 w-2 cursor-col-resize transition-colors hover:bg-[var(--accent)]/40 ${
+            dock === 'right' ? '-left-1' : '-right-1'
+          }`}
+        />
+      ) : (
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize animation timeline height"
+          title="Drag atas/bawah untuk ubah tinggi Animation Tracks (double-click untuk reset)"
+          onPointerDown={startResizeHeight}
+          onDoubleClick={() => {
+            setExpanded(true);
+            setTimelineHeight(160);
+          }}
+          className="group absolute -top-1.5 inset-x-0 z-20 flex h-3 cursor-row-resize items-center justify-center transition-colors hover:bg-[var(--accent)]/15"
+        >
+          <span className="flex h-2.5 w-10 items-center justify-center rounded-full bg-[var(--card)]/90 opacity-60 shadow-2xs ring-1 ring-[var(--line)] transition-all group-hover:opacity-100 group-hover:ring-[var(--accent)]">
+            <GripHorizontal className="h-3 w-3 text-[var(--muted)] group-hover:text-[var(--accent)]" />
+          </span>
+        </div>
+      )}
       {/* Transport & Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
         <div className="flex items-center gap-2">
@@ -462,14 +527,71 @@ export function AnimationTimeline() {
               </button>
             </div>
           )}
+
+          {/* Quick Dock Switcher & Hide Button */}
+          {(onChangeDock || onHide) && (
+            <div className="flex items-center gap-0.5 border-l border-[var(--line)] pl-1.5">
+              {onChangeDock && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onChangeDock('bottom')}
+                    title="Taruh Animation Tracks di bawah"
+                    className={`rounded-md p-1 transition ${
+                      dock === 'bottom'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'text-[var(--muted)] hover:bg-[var(--well)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    <PanelBottom className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeDock('left')}
+                    title="Taruh Animation Tracks di samping kiri"
+                    className={`rounded-md p-1 transition ${
+                      dock === 'left'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'text-[var(--muted)] hover:bg-[var(--well)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    <PanelLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeDock('right')}
+                    title="Taruh Animation Tracks di samping kanan"
+                    className={`rounded-md p-1 transition ${
+                      dock === 'right'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'text-[var(--muted)] hover:bg-[var(--well)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    <PanelRight className="h-3.5 w-3.5" />
+                  </button>
+                </>
+              )}
+              {onHide && (
+                <button
+                  type="button"
+                  onClick={onHide}
+                  title="Sembunyikan Animation Tracks"
+                  aria-label="Hide animation tracks"
+                  className="rounded-md p-1 text-[var(--muted)] transition hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Full-Width Multi-Track Sequencer (resizable height) */}
-      {expanded && (
+      {/* Full-Width / Side-Docked Multi-Track Sequencer */}
+      {(expanded || isSideDocked) && (
         <div
-          style={{ height: timelineHeight }}
-          className="overflow-y-auto border-t border-[var(--line)] px-3 pb-2.5"
+          style={isSideDocked ? undefined : { height: timelineHeight }}
+          className={`${isSideDocked ? 'min-h-0 flex-1' : ''} overflow-y-auto border-t border-[var(--line)] px-3 pb-2.5`}
         >
           {/* Sticky Scrubbable Time Ruler */}
           <div className="sticky top-0 z-10 mb-1.5 flex items-center bg-[var(--card)] pt-2 pb-1">

@@ -19,7 +19,9 @@ import {
   RotateCcw,
   Smartphone,
   Tablet,
+  X,
 } from 'lucide-react';
+import type { PreviewDockPosition } from './workspaceLayout';
 import type { Breakpoint, ComponentStyle } from '../../core/document/schema';
 import { getPageContentBounds, resolveFrame } from '../../core/document/defaults';
 import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
@@ -106,7 +108,13 @@ const PREVIEW_PRESETS: PreviewPreset[] = [
  * Collapsible Right Live Multi-Device Preview Sidebar with icon-only switcher
  * and realistic metallic hardware device mockups (iPhone Pro, iPad Pro, Studio Display).
  */
-export function RightPreviewSidebar() {
+export function RightPreviewSidebar({
+  dock = 'right',
+  onHide,
+}: {
+  dock?: PreviewDockPosition;
+  onHide?: () => void;
+} = {}) {
   const {
     document,
     activePageId,
@@ -235,8 +243,9 @@ export function RightPreviewSidebar() {
     e.preventDefault();
     const startX = e.clientX;
     const startW = sidebarWidth;
+    const dir = dock === 'left' ? 1 : -1;
     const onMove = (ev: PointerEvent) => {
-      const nextW = Math.max(290, Math.min(540, Math.round(startW + (startX - ev.clientX))));
+      const nextW = Math.max(290, Math.min(540, Math.round(startW + (ev.clientX - startX) * dir)));
       setSidebarWidth(nextW);
     };
     const onUp = () => {
@@ -513,40 +522,62 @@ export function RightPreviewSidebar() {
   );
 
   return (
-    <aside className="relative flex h-full shrink-0 border-l border-[var(--line)] bg-[var(--card)]">
-      {/* Left Edge Width Resize Handle */}
-      {open && (
+    <aside
+      className={`relative flex shrink-0 bg-[var(--card)] ${
+        dock === 'bottom'
+          ? 'h-[290px] w-full border-t border-[var(--line)]'
+          : dock === 'left'
+            ? 'h-full border-r border-[var(--line)]'
+            : 'h-full border-l border-[var(--line)]'
+      }`}
+    >
+      {/* Width Resize Handle (left edge when right-docked, right edge when left-docked) */}
+      {open && dock !== 'bottom' && (
         <div
           role="separator"
           aria-orientation="vertical"
-          aria-label="Resize right sidebar width"
+          aria-label="Resize preview sidebar width"
           title="Drag kiri/kanan untuk ubah lebar panel"
           onPointerDown={startResizeWidth}
-          className="absolute -left-1 top-0 bottom-0 z-20 w-2 cursor-col-resize transition-colors hover:bg-[var(--accent)]/40"
+          className={`absolute top-0 bottom-0 z-20 w-2 cursor-col-resize transition-colors hover:bg-[var(--accent)]/40 ${
+            dock === 'left' ? '-right-1' : '-left-1'
+          }`}
         />
       )}
 
       {/* Edge Toggle Handle */}
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label={open ? 'Hide device preview' : 'Show device preview'}
-        title={open ? 'Hide device preview' : 'Show device preview'}
-        className="absolute -left-5 top-1/2 z-20 flex h-14 w-5 -translate-y-1/2 items-center justify-center rounded-l-lg border border-r-0 border-[var(--line-2)] bg-[var(--card)] text-[var(--muted)] shadow-sm transition-colors hover:bg-[var(--card-2)] hover:text-[var(--ink)]"
-      >
-        {open ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
-      </button>
+      {dock !== 'bottom' && (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-label={open ? 'Hide device preview' : 'Show device preview'}
+          title={open ? 'Hide device preview' : 'Show device preview'}
+          className={`absolute top-1/2 z-20 flex h-14 w-5 -translate-y-1/2 items-center justify-center border border-[var(--line-2)] bg-[var(--card)] text-[var(--muted)] shadow-sm transition-colors hover:bg-[var(--card-2)] hover:text-[var(--ink)] ${
+            dock === 'left'
+              ? '-right-5 rounded-r-lg border-l-0'
+              : '-left-5 rounded-l-lg border-r-0'
+          }`}
+        >
+          {dock === 'left' ? (
+            open ? <ChevronLeft className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />
+          ) : open ? (
+            <ChevronRight className="h-3.5 w-3.5" />
+          ) : (
+            <ChevronLeft className="h-3.5 w-3.5" />
+          )}
+        </button>
+      )}
 
       {/* Smooth Collapsible & Resizable Preview Panel */}
       <div
         aria-hidden={!open}
-        style={{ width: open ? sidebarWidth : 0 }}
+        style={dock === 'bottom' ? { width: '100%' } : { width: open ? sidebarWidth : 0 }}
         className={`h-full overflow-hidden transition-[opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
           open ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
         <div
-          style={{ width: sidebarWidth }}
+          style={dock === 'bottom' ? { width: '100%' } : { width: sidebarWidth }}
           className={`flex h-full flex-col p-3 text-xs transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
             open ? 'translate-x-0' : 'translate-x-3'
           }`}
@@ -604,6 +635,17 @@ export function RightPreviewSidebar() {
             >
               <ArrowUpDown className="h-3.5 w-3.5" />
             </button>
+            {onHide && (
+              <button
+                type="button"
+                onClick={onHide}
+                title="Sembunyikan Panel Preview"
+                aria-label="Hide preview panel"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--card-2)] text-[var(--muted)] transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
 
           {/* Resizable Two-Card Stack (can be dragged to resize & swapped top/bottom) */}
