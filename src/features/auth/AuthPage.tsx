@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Layers, ShieldCheck } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useAuthStore } from '../../services/authStore';
-import { repository } from '../../services/repository';
 import { SlidingPillGroup } from '../../components/ui/SlidingPillGroup';
 
 export function AuthPage() {
@@ -20,7 +19,7 @@ export function AuthPage() {
     clearError();
 
     if (!email.trim() || password.length < 6) {
-      setLocalError('Please enter a username or email and a password of at least 6 characters.');
+      setLocalError('Masukkan username dan password minimal 6 karakter.');
       return;
     }
 
@@ -40,7 +39,7 @@ export function AuthPage() {
     <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] p-4 sm:p-8">
       <div className="grid w-full max-w-5xl grid-cols-1 overflow-hidden rounded-[28px] bg-[var(--card)] shadow-[inset_0_0_0_1px_var(--line),0_24px_60px_-24px_rgba(15,24,42,0.28)] lg:grid-cols-12">
         {/* Dark Invelo Panel */}
-        <div className="flex flex-col justify-between bg-[var(--panel)] p-8 text-[var(--panel-ink)] lg:col-span-5 lg:p-11">
+        <div className="flex flex-col justify-center bg-[var(--panel)] p-8 text-[var(--panel-ink)] lg:col-span-5 lg:p-11">
           <div>
             <div className="flex items-center">
               <img
@@ -50,38 +49,13 @@ export function AuthPage() {
               />
             </div>
 
-            <h1 className="mt-10 text-3xl font-semibold leading-[1.1] tracking-[-0.025em] text-white lg:text-4xl">
-              Bespoke digital invitations, crafted without limits.
+            <h1 className="mt-10 text-3xl font-semibold leading-[1.15] tracking-[-0.025em] text-white lg:text-4xl">
+              Undangan digital elegan, dirancang sepenuh hati.
             </h1>
             <p className="mt-4 text-sm leading-relaxed text-[var(--panel-muted)]">
-              Design freely on a layered visual canvas, choreograph timeline animations,
-              personalize every guest link, and publish to Cloudflare Edge.
+              Wujudkan momen spesial bersama Mendaraa — atur desain dengan bebas,
+              hidupkan setiap halaman dengan animasi lembut, dan bagikan tautan personal ke setiap tamu.
             </p>
-          </div>
-
-          <div className="mt-10 space-y-4 border-t border-white/10 pt-7 text-xs">
-            <div className="flex items-start gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--panel-2)] text-[var(--accent)]">
-                <Layers className="h-4 w-4" />
-              </span>
-              <div>
-                <div className="font-semibold text-white">Freeform Visual Studio</div>
-                <div className="text-[var(--panel-muted)]">
-                  Multi-page layers, snapping guides, per-breakpoint layouts, and 20 interactive components.
-                </div>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--panel-2)] text-[var(--accent)]">
-                <ShieldCheck className="h-4 w-4" />
-              </span>
-              <div>
-                <div className="font-semibold text-white">Private Guest Tokens & RLS</div>
-                <div className="text-[var(--panel-muted)]">
-                  Import CSV guest lists, issue unique `/g/token` links, and track RSVPs live.
-                </div>
-              </div>
-            </div>
           </div>
         </div>
 
@@ -89,12 +63,12 @@ export function AuthPage() {
         <div className="flex items-center justify-center p-7 lg:col-span-7 lg:p-12">
           <div className="w-full max-w-md">
             <h2 className="text-2xl font-semibold tracking-[-0.02em] text-[var(--ink)]">
-              {mode === 'register' ? 'Create your studio account' : 'Welcome back to Mendaraa'}
+              {mode === 'register' ? 'Create your account' : 'Welcome back'}
             </h2>
-            <p className="mt-1 text-xs font-medium text-[var(--muted)]">
-              {repository.isCloudMode()
-                ? 'Connected to Supabase Cloud Auth'
-                : 'Local Studio Mode — connect Supabase in .env for cloud sync'}
+            <p className="mt-1 text-xs font-medium leading-relaxed text-[var(--muted)]">
+              {mode === 'register'
+                ? 'Mulai perjalananmu bersama Mendaraa dan rangkai undangan digital pertamamu.'
+                : 'Senang melihatmu kembali. Masuk untuk melanjutkan karya undangan spesialmu.'}
             </p>
 
             {/* Invelo Sliding Pill Segmented Control */}
@@ -127,7 +101,7 @@ export function AuthPage() {
                     autoComplete="name"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Arunika"
+                    placeholder="Nama lengkap"
                     className="inv-input mt-1.5 w-full"
                   />
                 </div>
@@ -135,7 +109,7 @@ export function AuthPage() {
 
               <div>
                 <label htmlFor="auth-email" className="block text-xs font-semibold text-[var(--ink-2)]">
-                  Username or email
+                  Username
                 </label>
                 <input
                   id="auth-email"
@@ -144,7 +118,7 @@ export function AuthPage() {
                   autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Arunika or you@studio.com"
+                  placeholder="Masukkan username"
                   className="inv-input mt-1.5 w-full"
                 />
               </div>
