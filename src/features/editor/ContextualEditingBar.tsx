@@ -15,17 +15,21 @@ import {
   Copy,
   Group,
   Italic,
+  Loader2,
   Lock,
   Minus,
   Plus,
+  RotateCcw,
+  Sparkles,
   Strikethrough,
   Trash2,
   Underline,
   Ungroup,
   Unlock,
 } from 'lucide-react';
-import type { ComponentStyle, TypographyStyle } from '../../core/document/schema';
+import type { BlendMode, ComponentStyle, TypographyStyle } from '../../core/document/schema';
 import { GOOGLE_FONT_CATALOG } from '../../core/document/defaults';
+import { BLEND_MODE_OPTIONS } from '../../services/aiBackgroundRemover';
 import { useEditorStore } from './editorStore';
 
 const WEIGHT_OPTIONS: Array<{ label: string; value: number }> = [
@@ -57,6 +61,9 @@ export function ContextualEditingBar() {
     deleteSelected,
     toggleLock,
     reorderLayer,
+    aiProcessing,
+    runAiBackgroundRemoval,
+    restoreOriginalImage,
   } = useEditorStore();
 
   if (!document || selectedIds.length === 0) return null;
@@ -529,64 +536,106 @@ export function ContextualEditingBar() {
           )}
 
         {/* 2. IMAGE */}
-        {isImage && selected && (
-          <>
-            <select
-              aria-label="Image fit"
-              title="Object Fit"
-              value={selected.style.objectFit}
-              onChange={(e) =>
-                updateSelectedStyle({
-                  objectFit: e.target.value as 'cover' | 'contain' | 'fill' | 'none',
-                })
-              }
-              className="h-7 rounded-md border border-[var(--line-2)] bg-[var(--card-2)] px-2 text-[11px] font-medium text-[var(--ink)] outline-none"
-            >
-              <option value="cover">Fit: Cover</option>
-              <option value="contain">Fit: Contain</option>
-              <option value="fill">Fit: Fill</option>
-            </select>
-            <select
-              aria-label="Image mask"
-              title="Image Mask"
-              value={selected.style.imageMask}
-              onChange={(e) =>
-                updateSelectedStyle({
-                  imageMask: e.target.value as
-                    | 'none'
-                    | 'arch'
-                    | 'circle'
-                    | 'rounded'
-                    | 'diamond'
-                    | 'pill',
-                })
-              }
-              className="h-7 rounded-md border border-[var(--line-2)] bg-[var(--card-2)] px-2 text-[11px] font-medium text-[var(--ink)] outline-none"
-            >
-              <option value="none">Mask: None</option>
-              <option value="arch">Mask: Arch</option>
-              <option value="circle">Mask: Circle</option>
-              <option value="pill">Mask: Pill</option>
-              <option value="diamond">Mask: Diamond</option>
-            </select>
-            <label
-              title="Border Radius"
-              className="flex h-7 items-center gap-1 rounded-md border border-[var(--line-2)] bg-[var(--card-2)] px-1.5 text-[10px] font-semibold text-[var(--muted)]"
-            >
-              <span>R</span>
-              <input
-                type="number"
-                min={0}
-                max={400}
-                value={selected.style.borderRadius}
+        {isImage && selected && (() => {
+          const aiJob = aiProcessing[selected.id];
+          const hasOriginal = Boolean(
+            typeof selected.props.originalSrc === 'string' &&
+              selected.props.originalSrc &&
+              selected.props.bgRemoved
+          );
+          const hasSrc = Boolean(
+            typeof selected.props.src === 'string' && selected.props.src.trim()
+          );
+          return (
+            <>
+              <button
+                type="button"
+                disabled={!hasSrc || Boolean(aiJob)}
+                onClick={() => void runAiBackgroundRemoval(selected.id)}
+                title="Hapus background foto otomatis dengan AI (gratis di browser)"
+                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-gradient-to-r from-[#D9653B] to-[#E28743] px-2.5 text-[11px] font-semibold text-white shadow-xs transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {aiJob ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>{aiJob.error ? 'Gagal' : `AI ${aiJob.progress}%`}</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Hapus BG</span>
+                  </>
+                )}
+              </button>
+              {hasOriginal && !aiJob && (
+                <button
+                  type="button"
+                  onClick={() => restoreOriginalImage(selected.id)}
+                  title="Kembalikan gambar asli sebelum potong background"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-[var(--line-2)] bg-[var(--card-2)] px-2 text-[11px] font-medium text-[var(--ink-2)] hover:bg-[var(--well)]"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span>Asli</span>
+                </button>
+              )}
+              {sep}
+              <select
+                aria-label="Image fit"
+                title="Object Fit"
+                value={selected.style.objectFit}
                 onChange={(e) =>
-                  updateSelectedStyle({ borderRadius: Math.max(0, Number(e.target.value) || 0) })
+                  updateSelectedStyle({
+                    objectFit: e.target.value as 'cover' | 'contain' | 'fill' | 'none',
+                  })
                 }
-                className="w-10 bg-transparent font-mono text-[11px] font-semibold text-[var(--ink)] outline-none"
-              />
-            </label>
-          </>
-        )}
+                className="h-7 rounded-md border border-[var(--line-2)] bg-[var(--card-2)] px-2 text-[11px] font-medium text-[var(--ink)] outline-none"
+              >
+                <option value="cover">Fit: Cover</option>
+                <option value="contain">Fit: Contain</option>
+                <option value="fill">Fit: Fill</option>
+              </select>
+              <select
+                aria-label="Image mask"
+                title="Image Mask"
+                value={selected.style.imageMask}
+                onChange={(e) =>
+                  updateSelectedStyle({
+                    imageMask: e.target.value as
+                      | 'none'
+                      | 'arch'
+                      | 'circle'
+                      | 'rounded'
+                      | 'diamond'
+                      | 'pill',
+                  })
+                }
+                className="h-7 rounded-md border border-[var(--line-2)] bg-[var(--card-2)] px-2 text-[11px] font-medium text-[var(--ink)] outline-none"
+              >
+                <option value="none">Mask: None</option>
+                <option value="arch">Mask: Arch</option>
+                <option value="circle">Mask: Circle</option>
+                <option value="pill">Mask: Pill</option>
+                <option value="diamond">Mask: Diamond</option>
+              </select>
+              <label
+                title="Border Radius"
+                className="flex h-7 items-center gap-1 rounded-md border border-[var(--line-2)] bg-[var(--card-2)] px-1.5 text-[10px] font-semibold text-[var(--muted)]"
+              >
+                <span>R</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={400}
+                  value={selected.style.borderRadius}
+                  onChange={(e) =>
+                    updateSelectedStyle({ borderRadius: Math.max(0, Number(e.target.value) || 0) })
+                  }
+                  className="w-10 bg-transparent font-mono text-[11px] font-semibold text-[var(--ink)] outline-none"
+                />
+              </label>
+            </>
+          );
+        })()}
 
         {/* 3. SHAPE / DIVIDER / ICON */}
         {isShapeLike && selected && (
@@ -730,6 +779,22 @@ export function ContextualEditingBar() {
 
         {selected && (
           <>
+            <select
+              aria-label="Blend mode"
+              title="Blend Mode (Multiply untuk hapus putih, Screen untuk hapus hitam)"
+              value={selected.style.blendMode ?? 'normal'}
+              onChange={(e) =>
+                updateSelectedStyle({ blendMode: e.target.value as BlendMode })
+              }
+              className="h-7 rounded-md border border-[var(--line-2)] bg-[var(--card-2)] px-1.5 text-[11px] font-medium text-[var(--ink)] outline-none"
+            >
+              {BLEND_MODE_OPTIONS.map((bm) => (
+                <option key={bm.value} value={bm.value}>
+                  {bm.value === 'normal' ? 'Blend: Normal' : bm.label}
+                </option>
+              ))}
+            </select>
+
             <label
               title="Opacity"
               className="flex h-7 items-center gap-1 rounded-md border border-[var(--line-2)] bg-[var(--card-2)] px-1.5 text-[10px] font-semibold text-[var(--muted)]"

@@ -94,6 +94,7 @@ export function PageRenderer({
       style={{
         width: outerWidth,
         height: outerHeight,
+        isolation: 'isolate',
         backgroundColor: bg.type === 'color' ? bg.color : theme.backgroundColor,
         backgroundImage: bg.type === 'gradient' ? bg.gradient : undefined,
       }}
@@ -135,7 +136,13 @@ export function PageRenderer({
         <div
           key={cmp.id}
           className="absolute inset-0 h-full w-full"
-          style={{ zIndex: cmp.zIndex }}
+          style={{
+            zIndex: cmp.zIndex,
+            mixBlendMode:
+              cmp.style.blendMode && cmp.style.blendMode !== 'normal'
+                ? cmp.style.blendMode
+                : undefined,
+          }}
         >
           <ComponentRenderer
             component={cmp}
@@ -159,7 +166,6 @@ export function PageRenderer({
         style={{
           width: dims.width * effectiveScale,
           height: dims.height * effectiveScale,
-          zIndex: 10,
         }}
       >
         <div
@@ -183,6 +189,10 @@ export function PageRenderer({
                   width: frame.width,
                   height: frame.height,
                   zIndex: cmp.zIndex,
+                  mixBlendMode:
+                    cmp.style.blendMode && cmp.style.blendMode !== 'normal'
+                      ? cmp.style.blendMode
+                      : undefined,
                 }}
               >
                 <ComponentRenderer

@@ -151,6 +151,26 @@ export const TypographyStyleSchema = z.object({
 });
 export type TypographyStyle = z.infer<typeof TypographyStyleSchema>;
 
+export const BlendModeSchema = z.enum([
+  'normal',
+  'multiply',
+  'screen',
+  'overlay',
+  'darken',
+  'lighten',
+  'color-dodge',
+  'color-burn',
+  'hard-light',
+  'soft-light',
+  'difference',
+  'exclusion',
+  'hue',
+  'saturation',
+  'color',
+  'luminosity',
+]);
+export type BlendMode = z.infer<typeof BlendModeSchema>;
+
 export const ComponentStyleSchema = z.object({
   color: z.string().optional(),
   backgroundColor: z.string().optional(),
@@ -163,10 +183,7 @@ export const ComponentStyleSchema = z.object({
   opacity: z.number().min(0).max(1).default(1),
   filterBlur: z.number().min(0).max(40).default(0).optional(),
   backdropBlur: z.number().min(0).max(40).default(0).optional(),
-  blendMode: z
-    .enum(['normal', 'multiply', 'screen', 'overlay', 'soft-light', 'darken', 'lighten'])
-    .default('normal')
-    .optional(),
+  blendMode: BlendModeSchema.default('normal').optional(),
   padding: z.number().min(0).max(120).default(0),
   objectFit: z.enum(['cover', 'contain', 'fill', 'none']).default('cover'),
   objectPosition: z.string().default('center'),

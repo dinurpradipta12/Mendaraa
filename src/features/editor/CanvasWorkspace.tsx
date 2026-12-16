@@ -112,6 +112,7 @@ export function CanvasWorkspace() {
     gridSize,
     nudgeStep,
     animationPlayKey,
+    aiProcessing,
     setZoom,
     setFitZoom,
     setAutoFit,
@@ -1735,6 +1736,7 @@ export function CanvasWorkspace() {
                     style={{
                       width: dims.width * zoom,
                       height: dims.height * zoom,
+                      isolation: 'isolate',
                       backgroundColor:
                         bg.type === 'color' ? bg.color : document.theme.backgroundColor,
                       backgroundImage: bg.type === 'gradient' ? bg.gradient : undefined,
@@ -1800,6 +1802,10 @@ export function CanvasWorkspace() {
                     height: frame.height,
                     transform: frame.rotation ? `rotate(${frame.rotation}deg)` : undefined,
                     zIndex: cmp.zIndex,
+                    mixBlendMode:
+                      cmp.style.blendMode && cmp.style.blendMode !== 'normal'
+                        ? cmp.style.blendMode
+                        : undefined,
                     opacity: isDimmedByIsolation ? 0.24 : undefined,
                     pointerEvents: isDimmedByIsolation ? 'none' : undefined,
                     cursor: cmp.locked ? 'not-allowed' : 'move',
@@ -1814,7 +1820,7 @@ export function CanvasWorkspace() {
                         : 'hover:ring-1 hover:ring-amber-400/70'
                   }`}
                 >
-                  <div className="pointer-events-none h-full w-full">
+                  <div className="pointer-events-none relative h-full w-full">
                     <ComponentRenderer
                       component={cmp}
                       theme={document.theme}
@@ -1826,6 +1832,43 @@ export function CanvasWorkspace() {
                       parentRotation={frame.rotation}
                       guest={{ displayName: 'Budi Santoso', groupName: 'Family' }}
                     />
+
+                    {/* Canva-style AI Background Removal Scanning & Shimmer Overlay */}
+                    {aiProcessing[cmp.id] && (
+                      <div className="pointer-events-none absolute inset-0 z-40 overflow-hidden rounded-[inherit]">
+                        <div className="ai-shimmer-veil absolute inset-0" />
+                        {!aiProcessing[cmp.id].error && (
+                          <div className="ai-scan-beam absolute right-0 left-0 h-8" />
+                        )}
+                        <div className="absolute inset-0 flex flex-col items-center justify-center p-2">
+                          <div
+                            className={`flex max-w-[92%] flex-col items-center gap-1.5 rounded-2xl px-3.5 py-2 shadow-lg backdrop-blur-md ${
+                              aiProcessing[cmp.id].error
+                                ? 'bg-rose-950/85 text-rose-100 ring-1 ring-rose-400/50'
+                                : 'bg-[#1c1917]/80 text-white ring-1 ring-white/20'
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5 text-[11px] font-semibold">
+                              <Sparkles className="ai-sparkle-twinkle h-3.5 w-3.5 shrink-0 text-amber-300" />
+                              <span className="truncate">{aiProcessing[cmp.id].stage}</span>
+                              {!aiProcessing[cmp.id].error && (
+                                <span className="tabular-nums text-amber-200">
+                                  {aiProcessing[cmp.id].progress}%
+                                </span>
+                              )}
+                            </div>
+                            {!aiProcessing[cmp.id].error && (
+                              <div className="h-1 w-28 overflow-hidden rounded-full bg-white/20">
+                                <div
+                                  className="h-full rounded-full bg-gradient-to-r from-amber-300 via-orange-400 to-rose-400 transition-all duration-300"
+                                  style={{ width: `${Math.max(8, aiProcessing[cmp.id].progress)}%` }}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Selection Transform Handles */}
@@ -2076,6 +2119,10 @@ export function CanvasWorkspace() {
                               height: f.height,
                               transform: f.rotation ? `rotate(${f.rotation}deg)` : undefined,
                               zIndex: cmp.zIndex,
+                              mixBlendMode:
+                                cmp.style.blendMode && cmp.style.blendMode !== 'normal'
+                                  ? cmp.style.blendMode
+                                  : undefined,
                             }}
                             className="hover:ring-1 hover:ring-amber-400/70"
                           >

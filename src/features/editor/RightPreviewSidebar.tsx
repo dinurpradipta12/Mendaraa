@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   GripHorizontal,
+  Loader2,
   Lock,
   LockOpen,
   Monitor,
@@ -18,11 +19,13 @@ import {
   Play,
   RotateCcw,
   Smartphone,
+  Sparkles,
   Tablet,
   X,
 } from 'lucide-react';
 import type { PreviewDockPosition } from './workspaceLayout';
-import type { Breakpoint, ComponentStyle } from '../../core/document/schema';
+import type { BlendMode, Breakpoint, ComponentStyle } from '../../core/document/schema';
+import { BLEND_MODE_OPTIONS } from '../../services/aiBackgroundRemover';
 import { getPageContentBounds, resolveFrame } from '../../core/document/defaults';
 import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
 import {
@@ -123,6 +126,9 @@ export function RightPreviewSidebar({
     activePageId,
     breakpoint,
     selectedIds,
+    aiProcessing,
+    runAiBackgroundRemoval,
+    restoreOriginalImage,
     pageTransitionPlayKey,
     setActivePage,
     updateComponent,
@@ -1207,29 +1213,81 @@ export function RightPreviewSidebar({
                         </div>
                       </div>
 
-                      {/* Blend Mode */}
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10.5px] font-semibold text-[var(--muted)]">
-                          Blend Mode
-                        </span>
-                        <select
-                          value={selectedComp.style.blendMode ?? 'normal'}
-                          onChange={(e) =>
-                            updateSelectedStyle({
-                              blendMode: e.target.value as ComponentStyle['blendMode'],
-                            })
-                          }
-                          className="inv-input h-7 px-2 text-[10.5px] capitalize"
-                        >
-                          {['normal', 'multiply', 'screen', 'overlay', 'soft-light', 'darken', 'lighten'].map(
-                            (bm) => (
-                              <option key={bm} value={bm}>
-                                {bm}
+                      {/* Blend Mode (Photoshop Style) */}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10.5px] font-semibold text-[var(--muted)]">
+                            Blend Mode
+                          </span>
+                          <select
+                            value={selectedComp.style.blendMode ?? 'normal'}
+                            onChange={(e) =>
+                              updateSelectedStyle({
+                                blendMode: e.target.value as BlendMode,
+                              })
+                            }
+                            className="inv-input h-7 px-2 text-[10.5px]"
+                          >
+                            {BLEND_MODE_OPTIONS.map((bm) => (
+                              <option key={bm.value} value={bm.value}>
+                                {bm.label}
                               </option>
-                            )
-                          )}
-                        </select>
+                            ))}
+                          </select>
+                        </div>
+                        <p className="text-[9.5px] text-[var(--muted)]">
+                          {
+                            BLEND_MODE_OPTIONS.find(
+                              (bm) => bm.value === (selectedComp.style.blendMode ?? 'normal')
+                            )?.hint
+                          }
+                        </p>
                       </div>
+
+                      {/* Quick AI Remove Background for Image layers */}
+                      {selectedComp.type === 'image' && (() => {
+                        const aiJob = aiProcessing[selectedComp.id];
+                        const hasSrc = Boolean(
+                          typeof selectedComp.props.src === 'string' && selectedComp.props.src.trim()
+                        );
+                        const hasOrig = Boolean(
+                          typeof selectedComp.props.originalSrc === 'string' &&
+                            selectedComp.props.originalSrc &&
+                            selectedComp.props.bgRemoved
+                        );
+                        return (
+                          <div className="flex items-center gap-1.5 border-t border-[var(--line)] pt-2">
+                            <button
+                              type="button"
+                              disabled={!hasSrc || Boolean(aiJob)}
+                              onClick={() => void runAiBackgroundRemoval(selectedComp.id)}
+                              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#D9653B] to-[#E28743] px-2.5 py-1.5 text-[10.5px] font-semibold text-white shadow-xs transition hover:brightness-105 disabled:opacity-60"
+                            >
+                              {aiJob ? (
+                                <>
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  <span>{aiJob.error ? 'Gagal' : `AI ${aiJob.progress}%`}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles className="h-3 w-3" />
+                                  <span>Hapus BG (AI)</span>
+                                </>
+                              )}
+                            </button>
+                            {hasOrig && !aiJob && (
+                              <button
+                                type="button"
+                                onClick={() => restoreOriginalImage(selectedComp.id)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[var(--line-2)] bg-white px-2 py-1.5 text-[10.5px] font-semibold text-[var(--ink-2)] hover:bg-[var(--well)]"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                <span>Asli</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   ) : (
                     <div className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--card)]/70 p-3 text-center text-[11px] text-[var(--muted)]">

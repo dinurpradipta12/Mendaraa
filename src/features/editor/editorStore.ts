@@ -19,6 +19,7 @@ import {
   resolveFrame,
 } from '../../core/document/defaults';
 import { generateId } from '../../core/utils/tokens';
+import { removeImageBackgroundAI } from '../../services/aiBackgroundRemover';
 
 const MAX_HISTORY = 100;
 
@@ -49,6 +50,9 @@ interface EditorState {
   pageTransitionPlayKey: number;
   backgroundSelectTick: number;
   openAnimationsPanelTick: number;
+  aiProcessing: Record<string, { progress: number; stage: string; error?: string }>;
+  runAiBackgroundRemoval: (componentId: string) => Promise<void>;
+  restoreOriginalImage: (componentId: string) => void;
 
   // Lifecycle
   loadDocument: (doc: InvitationDocument) => void;
@@ -196,6 +200,108 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   pageTransitionPlayKey: 0,
   backgroundSelectTick: 0,
   openAnimationsPanelTick: 0,
+  aiProcessing: {},
+
+  runAiBackgroundRemoval: async (componentId) => {
+    const state = get();
+    if (state.aiProcessing[componentId]) return;
+    const doc = state.document;
+    if (!doc) return;
+    let targetCmp: CanvasComponent | undefined;
+    for (const pg of doc.pages) {
+      const found = pg.components.find((c) => c.id === componentId);
+      if (found) {
+        targetCmp = found;
+        break;
+      }
+    }
+    if (!targetCmp || targetCmp.type !== 'image') return;
+    const props = (targetCmp.props ?? {}) as Record<string, unknown>;
+    const currentSrc = typeof props.src === 'string' ? props.src.trim() : '';
+    if (!currentSrc) return;
+
+    set((s) => ({
+      aiProcessing: {
+        ...s.aiProcessing,
+        [componentId]: { progress: 6, stage: 'Menyiapkan AI...' },
+      },
+    }));
+
+    try {
+      const transparentDataUrl = await removeImageBackgroundAI(currentSrc, ({ progress, stage }) => {
+        set((s) => ({
+          aiProcessing: {
+            ...s.aiProcessing,
+            [componentId]: { progress, stage },
+          },
+        }));
+      });
+
+      get().updateComponent(
+        componentId,
+        (cmp) => {
+          const existingOrig =
+            typeof cmp.props.originalSrc === 'string' && cmp.props.originalSrc
+              ? cmp.props.originalSrc
+              : currentSrc;
+          return {
+            ...cmp,
+            props: {
+              ...cmp.props,
+              originalSrc: existingOrig,
+              src: transparentDataUrl,
+              bgRemoved: true,
+            },
+          };
+        },
+        true
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal menghapus background';
+      set((s) => ({
+        aiProcessing: {
+          ...s.aiProcessing,
+          [componentId]: { progress: 0, stage: msg, error: msg },
+        },
+      }));
+      window.setTimeout(() => {
+        set((s) => {
+          const next = { ...s.aiProcessing };
+          delete next[componentId];
+          return { aiProcessing: next };
+        });
+      }, 3600);
+      return;
+    }
+
+    // Brief celebration pause so the user sees 100% shimmer completion fade out smoothly
+    window.setTimeout(() => {
+      set((s) => {
+        const next = { ...s.aiProcessing };
+        delete next[componentId];
+        return { aiProcessing: next };
+      });
+    }, 550);
+  },
+
+  restoreOriginalImage: (componentId) => {
+    get().updateComponent(
+      componentId,
+      (cmp) => {
+        const orig = typeof cmp.props.originalSrc === 'string' ? cmp.props.originalSrc : '';
+        if (!orig) return cmp;
+        return {
+          ...cmp,
+          props: {
+            ...cmp.props,
+            src: orig,
+            bgRemoved: false,
+          },
+        };
+      },
+      true
+    );
+  },
 
   loadDocument: (doc) => {
     set({

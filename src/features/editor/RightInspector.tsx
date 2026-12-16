@@ -6,13 +6,18 @@ import {
   AlignRight,
   AlignVerticalDistributeCenter,
   Laptop,
+  Loader2,
   Play,
+  RotateCcw,
+  Sparkles,
   Upload,
   Wand2,
   X,
 } from 'lucide-react';
+import type { BlendMode } from '../../core/document/schema';
 import { getPageContentBounds, GOOGLE_FONT_CATALOG, resolveFrame } from '../../core/document/defaults';
 import { ANIMATION_PRESET_LABELS } from '../../core/animation/engine';
+import { BLEND_MODE_OPTIONS } from '../../services/aiBackgroundRemover';
 import { repository } from '../../services/repository';
 import { useAuthStore } from '../../services/authStore';
 import { useEditorStore } from './editorStore';
@@ -134,6 +139,9 @@ export function InspectorContent() {
     triggerReplay,
     openAnimationsPanel,
     addCustomFont,
+    aiProcessing,
+    runAiBackgroundRemoval,
+    restoreOriginalImage,
   } = useEditorStore();
 
   const [syncedFonts, setSyncedFonts] = useState<SyncedFontItem[]>([]);
@@ -864,45 +872,114 @@ export function InspectorContent() {
                 </div>
               )}
 
-              {selected.type === 'image' && (
-                <div className="space-y-2">
-                  <input
-                    type="url"
-                    value={String(p.src ?? '')}
-                    onChange={(e) => updateProp('src', e.target.value)}
-                    placeholder="Image URL"
-                    className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
-                  />
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={s.objectFit}
-                      onChange={(e) =>
-                        updateStyle({ objectFit: e.target.value as 'cover' | 'contain' | 'fill' | 'none' })
-                      }
-                      className="rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs"
-                    >
-                      <option value="cover">Cover</option>
-                      <option value="contain">Contain</option>
-                      <option value="fill">Fill</option>
-                    </select>
-                    <select
-                      value={s.imageMask}
-                      onChange={(e) =>
-                        updateStyle({
-                          imageMask: e.target.value as 'none' | 'circle' | 'arch' | 'rounded' | 'diamond' | 'pill',
-                        })
-                      }
-                      className="rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs"
-                    >
-                      <option value="none">No Mask</option>
-                      <option value="arch">Arch Mask</option>
-                      <option value="circle">Circle</option>
-                      <option value="pill">Pill</option>
-                      <option value="diamond">Diamond</option>
-                    </select>
+              {selected.type === 'image' && (() => {
+                const aiJob = aiProcessing[selected.id];
+                const hasSrc = Boolean(typeof p.src === 'string' && p.src.trim());
+                const hasOrig = Boolean(
+                  typeof p.originalSrc === 'string' && p.originalSrc && p.bgRemoved
+                );
+                return (
+                  <div className="space-y-2">
+                    <input
+                      type="url"
+                      value={String(p.src ?? '')}
+                      onChange={(e) => updateProp('src', e.target.value)}
+                      placeholder="Image URL"
+                      className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                    />
+
+                    {/* AI Background Remover Card */}
+                    <div className="rounded-xl border border-amber-200/80 bg-gradient-to-br from-orange-50/80 to-amber-50/50 p-2.5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-900">
+                          <Sparkles className="h-3.5 w-3.5 text-[#D9653B]" />
+                          AI Cutout / Hapus Background
+                        </span>
+                        {hasOrig && !aiJob && (
+                          <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700">
+                            PNG Transparan
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={!hasSrc || Boolean(aiJob)}
+                          onClick={() => void runAiBackgroundRemoval(selected.id)}
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#D9653B] to-[#E28743] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-xs transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {aiJob ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              <span>
+                                {aiJob.error ? 'Gagal' : `${aiJob.stage} (${aiJob.progress}%)`}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="h-3.5 w-3.5" />
+                              <span>{hasOrig ? 'Potong Ulang (AI)' : 'Hapus Background (AI)'}</span>
+                            </>
+                          )}
+                        </button>
+                        {hasOrig && !aiJob && (
+                          <button
+                            type="button"
+                            onClick={() => restoreOriginalImage(selected.id)}
+                            title="Kembalikan gambar asli"
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-300/80 bg-white px-2 py-1.5 text-[10.5px] font-semibold text-amber-900 hover:bg-amber-50"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            <span>Asli</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {aiJob && !aiJob.error && (
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-amber-200/70">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#D9653B] to-amber-400 transition-all duration-300"
+                            style={{ width: `${Math.max(8, aiJob.progress)}%` }}
+                          />
+                        </div>
+                      )}
+                      {aiJob?.error && (
+                        <p className="text-[10px] font-medium text-rose-600">{aiJob.error}</p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={s.objectFit}
+                        onChange={(e) =>
+                          updateStyle({ objectFit: e.target.value as 'cover' | 'contain' | 'fill' | 'none' })
+                        }
+                        className="rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs"
+                      >
+                        <option value="cover">Cover</option>
+                        <option value="contain">Contain</option>
+                        <option value="fill">Fill</option>
+                      </select>
+                      <select
+                        value={s.imageMask}
+                        onChange={(e) =>
+                          updateStyle({
+                            imageMask: e.target.value as 'none' | 'circle' | 'arch' | 'rounded' | 'diamond' | 'pill',
+                          })
+                        }
+                        className="rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs"
+                      >
+                        <option value="none">No Mask</option>
+                        <option value="arch">Arch Mask</option>
+                        <option value="circle">Circle</option>
+                        <option value="pill">Pill</option>
+                        <option value="diamond">Diamond</option>
+                      </select>
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {selected.type === 'button' && (() => {
                 const rawHref = String(p.href ?? '');
@@ -1772,31 +1849,25 @@ export function InspectorContent() {
                 </label>
 
                 <label className="block text-[10px] text-stone-500">
-                  Blend Mode
+                  Blend Mode (Photoshop Style)
                   <select
                     value={s.blendMode ?? 'normal'}
                     onChange={(e) =>
                       updateStyle({
-                        blendMode: e.target.value as
-                          | 'normal'
-                          | 'multiply'
-                          | 'screen'
-                          | 'overlay'
-                          | 'soft-light'
-                          | 'darken'
-                          | 'lighten',
+                        blendMode: e.target.value as BlendMode,
                       })
                     }
                     className="mt-0.5 w-full rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs text-stone-900"
                   >
-                    <option value="normal">Normal</option>
-                    <option value="multiply">Multiply</option>
-                    <option value="screen">Screen</option>
-                    <option value="overlay">Overlay</option>
-                    <option value="soft-light">Soft Light</option>
-                    <option value="darken">Darken</option>
-                    <option value="lighten">Lighten</option>
+                    {BLEND_MODE_OPTIONS.map((bm) => (
+                      <option key={bm.value} value={bm.value}>
+                        {bm.label}
+                      </option>
+                    ))}
                   </select>
+                  <span className="mt-0.5 block text-[9.5px] text-stone-400">
+                    {BLEND_MODE_OPTIONS.find((bm) => bm.value === (s.blendMode ?? 'normal'))?.hint}
+                  </span>
                 </label>
               </div>
             </div>
