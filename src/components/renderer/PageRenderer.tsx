@@ -65,12 +65,14 @@ export function PageRenderer({
   const outerWidth = viewportSize ? viewportSize.width : dims.width * effectiveScale;
   const outerHeight = viewportSize ? viewportSize.height : dims.height * effectiveScale;
 
-  // Separate full-bleed background components (e.g., full-canvas photo/overlay covering >=94% of the canvas)
-  // so they expand seamlessly edge-to-edge on any screen aspect ratio without letterbox bars.
+  // Separate only contiguous bottom-most full-bleed background components (e.g., base photo covering >=94%)
+  // so they expand edge-to-edge without letterbox bars, while NEVER breaking z-order for mid-stack layers
+  // (such as text sandwiched behind an AI-cutout photo or foreground gradient overlays).
   const fullBleedIds = new Set<string>();
   if (viewportSize) {
     for (const cmp of sorted) {
-      if (cmp.type === 'image' || cmp.type === 'shape') {
+      const isBgRemoved = Boolean(cmp.props && (cmp.props as Record<string, unknown>).bgRemoved);
+      if ((cmp.type === 'image' || cmp.type === 'shape') && !isBgRemoved) {
         const frame = resolveFrame(cmp.layout, breakpoint, page.canvas, contentBounds);
         if (
           frame.visible &&
@@ -79,8 +81,11 @@ export function PageRenderer({
           frame.height >= dims.height * 0.94
         ) {
           fullBleedIds.add(cmp.id);
+          continue;
         }
       }
+      // Stop as soon as a non-full-bleed or cutout layer is encountered so higher layers keep exact z-order
+      break;
     }
   }
 
@@ -131,13 +136,12 @@ export function PageRenderer({
         />
       )}
 
-      {/* Full-bleed canvas components (cover entire screen edge-to-edge) */}
+      {/* Full-bleed bottom canvas components (always painted behind stageComps via DOM order) */}
       {fullBleedComps.map((cmp) => (
         <div
           key={cmp.id}
           className="absolute inset-0 h-full w-full"
           style={{
-            zIndex: cmp.zIndex,
             mixBlendMode:
               cmp.style.blendMode && cmp.style.blendMode !== 'normal'
                 ? cmp.style.blendMode
