@@ -16,7 +16,10 @@ import {
 } from 'lucide-react';
 import type { Breakpoint, InvitationDocument } from '../../core/document/schema';
 import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
-import { BackgroundAudioPlayer } from '../../components/renderer/BackgroundAudioPlayer';
+import {
+  BackgroundAudioPlayer,
+  triggerBackgroundAudioPlayNow,
+} from '../../components/renderer/BackgroundAudioPlayer';
 import { PageRenderer } from '../../components/renderer/PageRenderer';
 import { SlidingPillGroup } from '../../components/ui/SlidingPillGroup';
 
@@ -177,10 +180,11 @@ export function FullScreenPreviewModal({
   }
 
   const handleOpenCover = () => {
-    setCoverOpened(true);
     if (hasAudioTrack && doc.audio.autoplayAfterCover) {
+      triggerBackgroundAudioPlayNow();
       setMusicPlaying(true);
     }
+    setCoverOpened(true);
     scrollContainerRef.current?.scrollTo({ top: 0 });
   };
 

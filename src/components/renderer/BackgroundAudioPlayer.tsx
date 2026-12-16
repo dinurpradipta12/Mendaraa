@@ -2,6 +2,17 @@ import { useEffect, useRef } from 'react';
 import type { AudioConfig } from '../../core/document/schema';
 import { parseYouTubeUrl } from '../../core/utils/youtube';
 
+export const AUDIO_PLAY_NOW_EVENT = 'mendaraa:audio-play-now';
+
+/**
+ * Synchronously triggers pre-warmed audio playback inside the user's click gesture
+ * (zero React render-cycle delay & full iOS Safari / Chrome Mobile autoplay compatibility).
+ */
+export function triggerBackgroundAudioPlayNow(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(AUDIO_PLAY_NOW_EVENT));
+}
+
 export function formatAudioTime(seconds: number): string {
   const safe = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
   const mins = Math.floor(safe / 60);
@@ -70,7 +81,12 @@ export function BackgroundAudioPlayer({
 }: BackgroundAudioPlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const ytIframeRef = useRef<HTMLIFrameElement>(null);
-  const ytInitialAutoplayRef = useRef<boolean>(playing);
+  const playingRef = useRef<boolean>(playing);
+  const mutedRef = useRef<boolean>(muted);
+  const ytWarmupTimerRef = useRef<number | null>(null);
+  const ytHasStartedOnceRef = useRef<boolean>(false);
+  playingRef.current = playing;
+  mutedRef.current = muted;
   const startSec = Math.max(0, audio.startSeconds ?? 0);
   const endSec = audio.endSeconds && audio.endSeconds > startSec ? audio.endSeconds : 0;
   const isDirectAudio = audio.sourceType !== 'youtube' && Boolean(audio.audioUrl);
@@ -85,6 +101,61 @@ export function BackgroundAudioPlayer({
     }
   };
 
+  const playYouTubeNow = () => {
+    if (ytWarmupTimerRef.current) {
+      window.clearTimeout(ytWarmupTimerRef.current);
+      ytWarmupTimerRef.current = null;
+    }
+    const vol = Math.round(Math.max(0, Math.min(1, audio.volume)) * 100);
+    if (!ytHasStartedOnceRef.current && startSec > 0) {
+      sendYouTubeCommand('seekTo', [startSec, true]);
+    }
+    ytHasStartedOnceRef.current = true;
+    sendYouTubeCommand('setVolume', [vol]);
+    sendYouTubeCommand(mutedRef.current ? 'mute' : 'unMute');
+    sendYouTubeCommand('playVideo');
+  };
+
+  // Eagerly buffer HTML5 audio the instant the player mounts so Cover Gate click has 0ms latency
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el || !active || !audio.enabled || !isDirectAudio) return;
+    if (el.readyState === 0) {
+      try {
+        el.load();
+      } catch {
+        // ignore
+      }
+    }
+  }, [active, audio.enabled, audio.audioUrl, isDirectAudio]);
+
+  // Synchronous user-gesture playback hook (fires inside click handler before React re-render)
+  useEffect(() => {
+    if (!active || !audio.enabled) return;
+    const onPlayNow = () => {
+      if (isDirectAudio) {
+        const el = audioRef.current;
+        if (!el) return;
+        if (el.currentTime < startSec || (endSec > 0 && el.currentTime >= endSec - 0.1)) {
+          try {
+            el.currentTime = startSec;
+          } catch {
+            // ignore if metadata not loaded yet
+          }
+        }
+        el.volume = Math.max(0, Math.min(1, audio.volume));
+        el.muted = mutedRef.current;
+        el.play().catch(() => {});
+      } else if (audio.sourceType === 'youtube') {
+        playYouTubeNow();
+      }
+    };
+    window.addEventListener(AUDIO_PLAY_NOW_EVENT, onPlayNow);
+    return () => {
+      window.removeEventListener(AUDIO_PLAY_NOW_EVENT, onPlayNow);
+    };
+  }, [active, audio.enabled, audio.sourceType, audio.volume, isDirectAudio, startSec, endSec]);
+
   // Sync HTML5 volume & mute immediately
   useEffect(() => {
     const el = audioRef.current;
@@ -93,7 +164,7 @@ export function BackgroundAudioPlayer({
     el.muted = muted;
   }, [audio.volume, muted, isDirectAudio]);
 
-  // Sync HTML5 play/pause & segment position
+  // Sync HTML5 play/pause & segment position (with instant first-tap unlock if browser blocks raw autoplay)
   useEffect(() => {
     const el = audioRef.current;
     if (!el || !isDirectAudio) return;
@@ -102,6 +173,8 @@ export function BackgroundAudioPlayer({
       el.pause();
       return;
     }
+
+    let cleanupGestureUnlock: (() => void) | null = null;
 
     const playFromSegment = () => {
       if (el.currentTime < startSec || (endSec > 0 && el.currentTime >= endSec - 0.1)) {
@@ -114,7 +187,21 @@ export function BackgroundAudioPlayer({
       el.volume = Math.max(0, Math.min(1, audio.volume));
       el.muted = muted;
       el.play().catch(() => {
-        onPlayingChange?.(false);
+        // Browser blocked unmuted autoplay before first interaction: unlock on first tap/click
+        const unlock = () => {
+          if (!playingRef.current) return;
+          el.play().catch(() => {
+            onPlayingChange?.(false);
+          });
+          cleanupGestureUnlock?.();
+        };
+        window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+        window.addEventListener('keydown', unlock, { once: true });
+        cleanupGestureUnlock = () => {
+          window.removeEventListener('pointerdown', unlock);
+          window.removeEventListener('keydown', unlock);
+          cleanupGestureUnlock = null;
+        };
       });
     };
 
@@ -123,8 +210,15 @@ export function BackgroundAudioPlayer({
     } else {
       const onLoaded = () => playFromSegment();
       el.addEventListener('loadedmetadata', onLoaded, { once: true });
-      return () => el.removeEventListener('loadedmetadata', onLoaded);
+      return () => {
+        el.removeEventListener('loadedmetadata', onLoaded);
+        cleanupGestureUnlock?.();
+      };
     }
+
+    return () => {
+      cleanupGestureUnlock?.();
+    };
   }, [
     active,
     audio.enabled,
@@ -138,17 +232,23 @@ export function BackgroundAudioPlayer({
     onPlayingChange,
   ]);
 
-  // Control pre-warmed YouTube iframe instantaneously via postMessage (no iframe reload delay!)
+  // Control pre-buffered YouTube iframe instantaneously via postMessage (no iframe reload delay!)
   useEffect(() => {
     if (!active || !audio.enabled || audio.sourceType !== 'youtube') return;
     if (playing) {
-      sendYouTubeCommand('setVolume', [Math.round(Math.max(0, Math.min(1, audio.volume)) * 100)]);
-      sendYouTubeCommand(muted ? 'mute' : 'unMute');
-      sendYouTubeCommand('playVideo');
+      playYouTubeNow();
     } else {
       sendYouTubeCommand('pauseVideo');
     }
   }, [active, audio.enabled, audio.sourceType, audio.volume, playing, muted]);
+
+  useEffect(() => {
+    return () => {
+      if (ytWarmupTimerRef.current) {
+        window.clearTimeout(ytWarmupTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!active || !audio.enabled) return null;
 
@@ -200,11 +300,12 @@ export function BackgroundAudioPlayer({
   }
 
   if (audio.sourceType === 'youtube' && audio.youtubeUrl) {
-    // Keep iframe pre-warmed as soon as active=true so clicking "Buka Undangan" triggers instant playVideo!
+    // Mount with autoplay=1 & mute=1 so YouTube immediately fetches & buffers audio chunks
+    // in the background while the Cover Gate is visible -> 0ms buffering pause on "Buka Undangan"!
     const embedSrc = buildYouTubeAudioEmbedUrl(audio.youtubeUrl, {
-      autoplay: ytInitialAutoplayRef.current,
+      autoplay: true,
       loop: audio.loop,
-      muted: false,
+      muted: true,
       startSeconds: startSec,
       endSeconds: endSec || undefined,
       enableJsApi: true,
@@ -217,10 +318,18 @@ export function BackgroundAudioPlayer({
         title="Background YouTube Music"
         src={embedSrc}
         onLoad={() => {
-          sendYouTubeCommand('setVolume', [Math.round(Math.max(0, Math.min(1, audio.volume)) * 100)]);
-          sendYouTubeCommand(muted ? 'mute' : 'unMute');
-          if (playing) {
-            sendYouTubeCommand('playVideo');
+          if (playingRef.current) {
+            playYouTubeNow();
+          } else {
+            // Let YouTube buffer muted for ~450ms then pause & park at startSeconds
+            ytWarmupTimerRef.current = window.setTimeout(() => {
+              if (!playingRef.current) {
+                sendYouTubeCommand('pauseVideo');
+                if (startSec > 0) {
+                  sendYouTubeCommand('seekTo', [startSec, true]);
+                }
+              }
+            }, 450);
           }
         }}
         className="pointer-events-none fixed bottom-20 right-4 h-0 w-0 opacity-0"

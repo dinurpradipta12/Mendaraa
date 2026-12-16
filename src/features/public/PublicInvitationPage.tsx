@@ -4,7 +4,10 @@ import { MailOpen, Music, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import type { Breakpoint, InvitationDocument } from '../../core/document/schema';
 import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
 import { repository } from '../../services/repository';
-import { BackgroundAudioPlayer } from '../../components/renderer/BackgroundAudioPlayer';
+import {
+  BackgroundAudioPlayer,
+  triggerBackgroundAudioPlayNow,
+} from '../../components/renderer/BackgroundAudioPlayer';
 import { FontLoader } from '../../components/renderer/FontLoader';
 import { PageRenderer } from '../../components/renderer/PageRenderer';
 import type { GuestContextInfo, RsvpSubmissionPayload } from '../../components/renderer/ComponentRenderer';
@@ -72,7 +75,14 @@ export function PublicInvitationPage() {
       setResolvedSlug(result.slug);
       setDoc(result.document);
       setGuest(result.guest);
-      setOpened(!result.document.publish.coverGateEnabled);
+      const startsOpened = !result.document.publish.coverGateEnabled;
+      setOpened(startsOpened);
+      if (
+        result.document.audio.enabled &&
+        (startsOpened || !result.document.audio.autoplayAfterCover)
+      ) {
+        setPlaying(true);
+      }
       setLoading(false);
 
       if (result.document.publish.seoTitle) {
@@ -94,10 +104,11 @@ export function PublicInvitationPage() {
   }, [slug, token]);
 
   const handleOpenInvitation = () => {
-    setOpened(true);
     if (doc?.audio.enabled && doc.audio.autoplayAfterCover) {
+      triggerBackgroundAudioPlayNow();
       setPlaying(true);
     }
+    setOpened(true);
   };
 
   const toggleMusic = () => {

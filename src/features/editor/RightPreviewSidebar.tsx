@@ -25,7 +25,10 @@ import type { PreviewDockPosition } from './workspaceLayout';
 import type { Breakpoint, ComponentStyle } from '../../core/document/schema';
 import { getPageContentBounds, resolveFrame } from '../../core/document/defaults';
 import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
-import { BackgroundAudioPlayer } from '../../components/renderer/BackgroundAudioPlayer';
+import {
+  BackgroundAudioPlayer,
+  triggerBackgroundAudioPlayNow,
+} from '../../components/renderer/BackgroundAudioPlayer';
 import { PageRenderer } from '../../components/renderer/PageRenderer';
 import { SlidingPillGroup } from '../../components/ui/SlidingPillGroup';
 import { useEditorStore } from './editorStore';
@@ -371,6 +374,7 @@ export function RightPreviewSidebar({
   const handleOpenMockupCover = () => {
     setCoverOpened(true);
     if (hasAudioTrack && document.audio.autoplayAfterCover) {
+      triggerBackgroundAudioPlayNow();
       setMockupMusicPlaying(true);
     }
     const secondPage = document.pages[1];
