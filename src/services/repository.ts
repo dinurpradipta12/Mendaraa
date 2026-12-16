@@ -976,20 +976,36 @@ export const repository = {
       const { error } = await sb
         .from('projects')
         .update({ deleted_at: new Date().toISOString() })
-        .eq('id', projectId);
+        .eq('id', projectId)
+        .eq('owner_id', user.id);
       if (error) throw new Error(error.message);
+      await idbDeleteProject(projectId);
+      try {
+        localStorage.removeItem(`mendaraa_recovery_${projectId}`);
+      } catch {
+        // ignore
+      }
       return;
     }
 
     const db = readLocalDb();
-    const target = db.projects.find((p) => p.id === projectId && p.ownerId === user.id);
+    const localTarget = db.projects.find((p) => p.id === projectId && p.ownerId === user.id);
+    const idbTarget = !localTarget
+      ? (await idbListProjects<ProjectRecord>()).find(
+          (p) => p.id === projectId && p.ownerId === user.id
+        ) ?? null
+      : null;
+    const target = localTarget ?? idbTarget;
     if (!target) return;
+
     if (target.slug && db.publishedSnapshots[target.slug]?.projectId === projectId) {
       delete db.publishedSnapshots[target.slug];
+      await idbDeletePublishedSnapshot(target.slug);
     }
     for (const [snapSlug, snap] of Object.entries(db.publishedSnapshots)) {
       if (snap.projectId === projectId) {
         delete db.publishedSnapshots[snapSlug];
+        await idbDeletePublishedSnapshot(snapSlug);
       }
     }
     db.projects = db.projects.filter((p) => !(p.id === projectId && p.ownerId === user.id));
@@ -997,6 +1013,11 @@ export const repository = {
     db.rsvps = db.rsvps.filter((r) => r.projectId !== projectId);
     db.analytics = db.analytics.filter((a) => a.projectId !== projectId);
     await idbDeleteProject(projectId);
+    try {
+      localStorage.removeItem(`mendaraa_recovery_${projectId}`);
+    } catch {
+      // ignore
+    }
     writeLocalDb(db);
   },
 
