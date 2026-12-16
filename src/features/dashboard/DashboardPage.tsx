@@ -979,7 +979,7 @@ export function DashboardPage() {
                   className="group flex flex-col overflow-hidden rounded-[18px] bg-[var(--card)] shadow-[inset_0_0_0_1px_var(--line)] transition-all hover:bg-[var(--card-2)]/40"
                 >
                   <Link
-                    to={`/app/editor/${project.id}`}
+                    to={`/editor/${project.id}`}
                     className="relative block h-52 overflow-hidden border-b border-[var(--line)] bg-[var(--well)]"
                   >
                     <InvitationSlideThumbnail project={project} />

@@ -108,12 +108,18 @@ export function TemplateLibraryPage() {
 
   const handleUseTemplate = async (tpl: TemplateDefinition) => {
     if (!user) return;
-    const project = await repository.createProject(user, {
-      name: tpl.name,
-      eventType: tpl.eventType,
-      template: tpl,
-    });
-    navigate(`/editor/${project.id}`);
+    try {
+      const project = await repository.createProject(user, {
+        name: tpl.name,
+        eventType: tpl.eventType,
+        template: tpl,
+      });
+      navigate(`/editor/${project.id}`);
+    } catch (err) {
+      setActionBanner(
+        `Gagal membuka template di editor: ${err instanceof Error ? err.message : 'Unknown error'}`
+      );
+    }
   };
 
   const handleDuplicateTemplate = (tpl: TemplateDefinition) => {

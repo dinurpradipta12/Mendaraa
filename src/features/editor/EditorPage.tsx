@@ -124,6 +124,7 @@ export function EditorPage() {
     if (!user || !projectId) return;
     let cancelled = false;
     setLoading(true);
+    setNotFound(false);
     repository
       .getProject(user, projectId)
       .then((proj) => {
@@ -152,6 +153,9 @@ export function EditorPage() {
           setSaveStatus('dirty');
         }
         setTplName(`${proj.name} Template`);
+      })
+      .catch(() => {
+        if (!cancelled) setNotFound(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

@@ -303,9 +303,17 @@ export const repository = {
 
   // --- WORKSPACES (TRUE MULTI-WORKSPACE ISOLATION) ---
   getActiveWorkspaceId(user: AuthUser): string {
+    const isUuid = (v: string) =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
     try {
       const saved = localStorage.getItem(ACTIVE_WORKSPACE_KEY);
-      if (saved) return saved;
+      if (saved) {
+        if (!isSupabaseConfigured() || isUuid(saved)) {
+          return saved;
+        }
+        // Clear stale local-mode workspace ID (e.g. 'ws_arunika_default') when running in Supabase Cloud mode
+        localStorage.removeItem(ACTIVE_WORKSPACE_KEY);
+      }
     } catch {
       // ignore
     }
@@ -625,17 +633,49 @@ export const repository = {
   ): Promise<ProjectRecord> {
     const now = new Date().toISOString();
     const projectId = crypto.randomUUID ? crypto.randomUUID() : generateId('proj');
-    const targetWorkspaceId = input.workspaceId || this.getActiveWorkspaceId(user);
+    const isUuid = (v: string | undefined | null): v is string =>
+      Boolean(v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v));
+    const allowedEventTypes: EventType[] = [
+      'wedding',
+      'engagement',
+      'birthday',
+      'graduation',
+      'corporate',
+      'custom',
+    ];
+    const safeEventType: EventType = allowedEventTypes.includes(input.eventType)
+      ? input.eventType
+      : 'custom';
+
+    let targetWorkspaceId = input.workspaceId || this.getActiveWorkspaceId(user);
+    const sb = getSupabaseClient();
+    if (sb) {
+      // Ensure targetWorkspaceId is a real workspace UUID belonging to this user in Supabase
+      const workspaces = await this.listWorkspaces(user);
+      const validWs =
+        workspaces.find((w) => w.id === targetWorkspaceId) ??
+        workspaces.find((w) => w.id === user.workspaceId) ??
+        workspaces[0];
+      if (validWs) {
+        targetWorkspaceId = validWs.id;
+        this.setActiveWorkspaceId(validWs.id);
+      } else if (!isUuid(targetWorkspaceId)) {
+        const createdWs = await this.createWorkspace(user, { name: 'Main Workspace' });
+        targetWorkspaceId = createdWs.id;
+        this.setActiveWorkspaceId(createdWs.id);
+      }
+    }
+
     const document = input.template
       ? input.template.buildDocument(projectId, input.name)
-      : createBlankDocument(projectId, input.name, input.eventType);
+      : createBlankDocument(projectId, input.name, safeEventType);
 
     const record: ProjectRecord = {
       id: projectId,
       workspaceId: targetWorkspaceId,
       ownerId: user.id,
       name: input.name,
-      eventType: input.eventType,
+      eventType: safeEventType,
       status: 'draft',
       slug: null,
       thumbnailUrl: document.publish.ogImageUrl || null,
@@ -646,7 +686,6 @@ export const repository = {
       publishedAt: null,
     };
 
-    const sb = getSupabaseClient();
     if (sb) {
       const { error } = await sb.from('projects').insert({
         id: record.id,
@@ -659,6 +698,7 @@ export const repository = {
         version_number: 1,
       });
       if (error) throw new Error(error.message);
+      await idbSaveProject(record.id, record);
       return record;
     }
 
