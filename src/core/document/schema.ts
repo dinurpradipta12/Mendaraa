@@ -180,6 +180,7 @@ export const ComponentStyleSchema = z.object({
   borderStyle: z.enum(['solid', 'dashed', 'dotted', 'none']).default('solid'),
   borderRadius: z.number().min(0).max(999).default(0),
   boxShadow: z.string().optional(),
+  textShadow: z.string().optional(),
   opacity: z.number().min(0).max(1).default(1),
   filterBlur: z.number().min(0).max(40).default(0).optional(),
   backdropBlur: z.number().min(0).max(40).default(0).optional(),

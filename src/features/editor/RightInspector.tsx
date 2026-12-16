@@ -19,6 +19,7 @@ import type { BlendMode } from '../../core/document/schema';
 import { getPageContentBounds, GOOGLE_FONT_CATALOG, resolveFrame } from '../../core/document/defaults';
 import { ANIMATION_PRESET_LABELS } from '../../core/animation/engine';
 import { BLEND_MODE_OPTIONS } from '../../services/aiBackgroundRemover';
+import { buildCustomTextGlow, TEXT_EFFECT_PRESETS } from './textEffects';
 import { repository } from '../../services/repository';
 import { useAuthStore } from '../../services/authStore';
 import { useEditorStore } from './editorStore';
@@ -1840,6 +1841,85 @@ export function InspectorContent() {
                   />
                 </label>
 
+                {/* Text Glow & Retro Halation Presets (for text/button/countdown layers) */}
+                {(selected.type === 'text' || Boolean(s.typography)) && (() => {
+                  const baseColor = s.color ?? document.theme.textColor ?? '#ff1a0a';
+                  return (
+                    <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50/70 p-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-600">
+                          Text Glow &amp; Halation Presets
+                        </span>
+                        {s.textShadow && (
+                          <button
+                            type="button"
+                            onClick={() => updateStyle({ textShadow: undefined, filterBlur: 0 })}
+                            className="text-[9.5px] font-semibold text-rose-600 hover:underline"
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {TEXT_EFFECT_PRESETS.map((preset) => (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            title={preset.description}
+                            onClick={() => updateStyle(preset.buildPatch(baseColor))}
+                            className="group flex flex-col items-center gap-1 rounded-lg border border-stone-200 bg-white p-1.5 text-center transition hover:border-[var(--accent)]"
+                          >
+                            <span
+                              className="flex h-8 w-full items-center justify-center rounded-md text-sm font-extrabold tracking-tight"
+                              style={{
+                                backgroundColor: preset.previewBg,
+                                color: preset.previewColor,
+                                textShadow: preset.previewShadow,
+                                filter: preset.previewBlur ? `blur(${preset.previewBlur}px)` : undefined,
+                              }}
+                            >
+                              Aa
+                            </span>
+                            <span className="line-clamp-1 text-[9.5px] font-semibold text-stone-700">
+                              {preset.label}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <label className="flex items-center gap-1 text-[10px] font-medium text-stone-600">
+                          <span>Glow</span>
+                          <input
+                            type="color"
+                            defaultValue={baseColor.startsWith('#') ? baseColor : '#ff1a0a'}
+                            onChange={(e) =>
+                              updateStyle({
+                                textShadow: buildCustomTextGlow(e.target.value, 16),
+                              })
+                            }
+                            className="h-5 w-6 cursor-pointer rounded border border-stone-200 bg-white p-0"
+                          />
+                        </label>
+                        <input
+                          type="range"
+                          min={0}
+                          max={36}
+                          step={2}
+                          defaultValue={s.textShadow ? 16 : 0}
+                          title="Radius Text Glow (px)"
+                          onChange={(e) => {
+                            const r = Number(e.target.value);
+                            updateStyle({
+                              textShadow: r > 0 ? buildCustomTextGlow(baseColor, r) : undefined,
+                            });
+                          }}
+                          className="flex-1 accent-[var(--accent)]"
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <label className="block text-[11px]">
                   <span className="flex justify-between text-stone-600">
                     <span>Layer Blur</span>
@@ -1849,7 +1929,7 @@ export function InspectorContent() {
                     type="range"
                     min={0}
                     max={24}
-                    step={1}
+                    step={0.5}
                     value={s.filterBlur ?? 0}
                     onChange={(e) => updateStyle({ filterBlur: Number(e.target.value) })}
                     className="mt-1 w-full"

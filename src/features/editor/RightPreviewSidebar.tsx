@@ -27,6 +27,7 @@ import {
 import type { PreviewDockPosition } from './workspaceLayout';
 import type { BlendMode, Breakpoint, ComponentStyle } from '../../core/document/schema';
 import { BLEND_MODE_OPTIONS } from '../../services/aiBackgroundRemover';
+import { TEXT_EFFECT_PRESETS } from './textEffects';
 import { getPageContentBounds, resolveFrame } from '../../core/document/defaults';
 import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
 import {
@@ -1160,6 +1161,7 @@ export function RightPreviewSidebar({
                             type="range"
                             min={0}
                             max={24}
+                            step={0.5}
                             value={selectedComp.style.filterBlur ?? 0}
                             onChange={(e) =>
                               updateSelectedStyle({ filterBlur: Number(e.target.value) })
@@ -1186,6 +1188,49 @@ export function RightPreviewSidebar({
                           />
                         </div>
                       </div>
+
+                      {/* Text Glow & Retro Halation Presets */}
+                      {(selectedComp.type === 'text' || Boolean(selectedComp.style.typography)) && (
+                        <div className="space-y-1">
+                          <span className="text-[10.5px] font-semibold text-[var(--muted)]">
+                            Text Glow / Halation
+                          </span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {TEXT_EFFECT_PRESETS.map((preset) => (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                title={preset.description}
+                                onClick={() =>
+                                  updateSelectedStyle(
+                                    preset.buildPatch(
+                                      selectedComp.style.color ?? document.theme.textColor ?? '#ff1a0a'
+                                    )
+                                  )
+                                }
+                                className="flex flex-col items-center gap-0.5 rounded-lg border border-[var(--line)] bg-[var(--card)] p-1 transition hover:border-[var(--accent)]"
+                              >
+                                <span
+                                  className="flex h-6 w-full items-center justify-center rounded text-[11px] font-extrabold"
+                                  style={{
+                                    backgroundColor: preset.previewBg,
+                                    color: preset.previewColor,
+                                    textShadow: preset.previewShadow,
+                                    filter: preset.previewBlur
+                                      ? `blur(${preset.previewBlur}px)`
+                                      : undefined,
+                                  }}
+                                >
+                                  Aa
+                                </span>
+                                <span className="line-clamp-1 text-[9px] font-semibold text-[var(--ink-2)]">
+                                  {preset.label}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
                       {/* Shadow Presets */}
                       <div className="space-y-1">

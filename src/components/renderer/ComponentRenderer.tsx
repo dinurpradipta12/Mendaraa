@@ -716,6 +716,7 @@ export function ComponentRenderer({
     borderStyle: isShape ? undefined : s.borderWidth ? s.borderStyle : undefined,
     borderRadius: isShape ? undefined : `${s.borderRadius}px`,
     boxShadow: isShape ? undefined : s.boxShadow || undefined,
+    textShadow: s.textShadow || undefined,
     opacity: s.opacity,
     filter: !isShape && blurVal > 0 ? `blur(${blurVal}px)` : undefined,
     backdropFilter: !isShape && backdropBlurVal > 0 ? `blur(${backdropBlurVal}px)` : undefined,
