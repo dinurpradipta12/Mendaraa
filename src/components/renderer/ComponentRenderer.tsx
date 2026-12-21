@@ -197,17 +197,37 @@ function GalleryBlock({
   const showArrows = Boolean(props.showArrows ?? true);
   const showPagination = Boolean(props.showPagination ?? true);
   const autoplay = Boolean(props.autoplay ?? false);
+  const transition = String(props.transition ?? 'slide') as
+    | 'slide'
+    | 'fade'
+    | 'ken-burns'
+    | 'zoom'
+    | 'blur'
+    | 'flip';
+  const intervalMs = Math.max(1800, Math.min(12000, Number(props.intervalMs ?? 4000) || 4000));
   const editorPreviewIndex =
     typeof props.editorPreviewIndex === 'number' ? props.editorPreviewIndex : null;
 
   const [index, setIndex] = useState(0);
+  const [prevIndex, setPrevIndex] = useState<number | null>(null);
+  const [direction, setDirection] = useState<1 | -1>(1);
   const [paused, setPaused] = useState(!autoplay);
   const [lightboxImg, setLightboxImg] = useState<{ url: string; caption?: string } | null>(null);
   const lightboxRef = useRef<HTMLDialogElement>(null);
 
+  const goToSlide = (nextIdx: number, dir: 1 | -1 = 1) => {
+    setIndex((cur) => {
+      if (cur === nextIdx) return cur;
+      setPrevIndex(cur);
+      setDirection(dir);
+      return nextIdx;
+    });
+  };
+
   useEffect(() => {
     if (!interactive && editorPreviewIndex !== null && images.length > 0) {
-      setIndex(Math.max(0, Math.min(images.length - 1, editorPreviewIndex)));
+      const clamped = Math.max(0, Math.min(images.length - 1, editorPreviewIndex));
+      goToSlide(clamped, clamped >= index ? 1 : -1);
     }
   }, [interactive, editorPreviewIndex, images.length]);
 
@@ -223,10 +243,15 @@ function GalleryBlock({
       return;
     }
     const id = window.setInterval(() => {
-      setIndex((prev) => (prev + 1) % images.length);
-    }, 4000);
+      setIndex((prev) => {
+        const next = (prev + 1) % images.length;
+        setPrevIndex(prev);
+        setDirection(1);
+        return next;
+      });
+    }, intervalMs);
     return () => window.clearInterval(id);
-  }, [interactive, paused, images.length, layoutMode]);
+  }, [interactive, paused, images.length, layoutMode, intervalMs]);
 
   if (images.length === 0) {
     return (
@@ -259,7 +284,27 @@ function GalleryBlock({
     };
   };
 
-  const activeSlide = images[index % images.length];
+  const activeIdx = index % images.length;
+  const activeSlide = images[activeIdx];
+  const prevSlide =
+    prevIndex !== null && prevIndex !== activeIdx && images[prevIndex % images.length]
+      ? images[prevIndex % images.length]
+      : null;
+
+  const slideAnimClass =
+    transition === 'fade'
+      ? 'slider-anim-fade'
+      : transition === 'ken-burns'
+        ? 'slider-anim-ken-burns'
+        : transition === 'zoom'
+          ? 'slider-anim-zoom'
+          : transition === 'blur'
+            ? 'slider-anim-blur'
+            : transition === 'flip'
+              ? 'slider-anim-flip'
+              : direction >= 0
+                ? 'slider-anim-slide-next'
+                : 'slider-anim-slide-prev';
 
   return (
     <div className="relative h-full w-full overflow-hidden">
@@ -268,15 +313,37 @@ function GalleryBlock({
           className="relative h-full w-full overflow-hidden"
           style={{ borderRadius: radius }}
         >
-          <img
-            src={activeSlide.url}
-            alt={activeSlide.caption || 'Gallery photo'}
-            loading="lazy"
-            className="h-full w-full transition-opacity duration-300"
-            style={getSlideImgStyle(activeSlide)}
-          />
+          {/* Previous slide stays underneath during incoming transition so there is zero flash */}
+          {prevSlide && (
+            <div className="absolute inset-0 h-full w-full overflow-hidden">
+              <img
+                src={prevSlide.url}
+                alt=""
+                aria-hidden="true"
+                className="h-full w-full"
+                style={getSlideImgStyle(prevSlide)}
+              />
+            </div>
+          )}
+
+          {/* Animated active slide */}
+          <div
+            key={`${activeSlide.id || activeIdx}-${activeIdx}-${transition}`}
+            className={`absolute inset-0 h-full w-full overflow-hidden ${
+              prevSlide || transition === 'ken-burns' ? slideAnimClass : ''
+            }`}
+          >
+            <img
+              src={activeSlide.url}
+              alt={activeSlide.caption || 'Gallery photo'}
+              loading="lazy"
+              className="h-full w-full"
+              style={getSlideImgStyle(activeSlide)}
+            />
+          </div>
+
           {activeSlide.caption && (
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-4 py-3 text-xs text-white">
+            <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/60 to-transparent px-4 py-3 text-xs text-white">
               {activeSlide.caption}
             </div>
           )}
@@ -287,9 +354,9 @@ function GalleryBlock({
                 aria-label="Previous image"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setIndex((prev) => (prev - 1 + images.length) % images.length);
+                  goToSlide((activeIdx - 1 + images.length) % images.length, -1);
                 }}
-                className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-white/85 p-1.5 text-stone-800 shadow hover:bg-white"
+                className="absolute left-2 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/85 p-1.5 text-stone-800 shadow hover:bg-white"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -298,9 +365,9 @@ function GalleryBlock({
                 aria-label="Next image"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setIndex((prev) => (prev + 1) % images.length);
+                  goToSlide((activeIdx + 1) % images.length, 1);
                 }}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white/85 p-1.5 text-stone-800 shadow hover:bg-white"
+                className="absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/85 p-1.5 text-stone-800 shadow hover:bg-white"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -314,13 +381,13 @@ function GalleryBlock({
                 setPaused((p) => !p);
               }}
               aria-label={paused ? 'Play gallery slideshow' : 'Pause gallery slideshow'}
-              className="absolute right-2 top-2 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm hover:bg-black/75"
+              className="absolute right-2 top-2 z-10 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm hover:bg-black/75"
             >
               {paused ? 'Play' : 'Pause'}
             </button>
           )}
           {showPagination && images.length > 1 && (
-            <div className="absolute bottom-2 left-1/2 flex -translate-x-1/2 gap-1.5">
+            <div className="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 gap-1.5">
               {images.map((img, idx) => (
                 <button
                   key={img.id}
@@ -328,12 +395,12 @@ function GalleryBlock({
                   aria-label={`Slide ${idx + 1}`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setIndex(idx);
+                    goToSlide(idx, idx >= activeIdx ? 1 : -1);
                   }}
                   className="h-1.5 rounded-full transition-all"
                   style={{
-                    width: idx === index % images.length ? 18 : 6,
-                    backgroundColor: idx === index % images.length ? '#ffffff' : 'rgba(255,255,255,0.55)',
+                    width: idx === activeIdx ? 18 : 6,
+                    backgroundColor: idx === activeIdx ? '#ffffff' : 'rgba(255,255,255,0.55)',
                   }}
                 />
               ))}

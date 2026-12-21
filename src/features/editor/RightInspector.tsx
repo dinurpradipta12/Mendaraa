@@ -1275,6 +1275,36 @@ export function InspectorContent() {
                     onChange={(next) => updateProp('slides', next)}
                     onSelectPreviewIndex={(idx) => updateProp('editorPreviewIndex', idx)}
                   />
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="text-[11px] text-stone-600">
+                      Animasi Slide
+                      <select
+                        value={String(p.transition ?? 'slide')}
+                        onChange={(e) => updateProp('transition', e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs text-stone-900"
+                      >
+                        <option value="slide">Slide Geser</option>
+                        <option value="fade">Crossfade Halus</option>
+                        <option value="ken-burns">Ken Burns Zoom</option>
+                        <option value="zoom">Zoom Reveal</option>
+                        <option value="blur">Soft Blur Fade</option>
+                        <option value="flip">3D Flip</option>
+                      </select>
+                    </label>
+                    <label className="text-[11px] text-stone-600">
+                      Durasi / Slide
+                      <select
+                        value={Number(p.intervalMs ?? 4000)}
+                        onChange={(e) => updateProp('intervalMs', Number(e.target.value))}
+                        className="mt-0.5 w-full rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs text-stone-900"
+                      >
+                        <option value={2500}>2.5 detik</option>
+                        <option value={4000}>4 detik</option>
+                        <option value={5500}>5.5 detik</option>
+                        <option value={7500}>7.5 detik</option>
+                      </select>
+                    </label>
+                  </div>
                   <label className="flex items-center justify-between text-[11px]">
                     <span>Autoplay</span>
                     <input

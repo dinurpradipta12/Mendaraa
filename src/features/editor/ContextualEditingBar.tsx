@@ -720,23 +720,48 @@ export function ContextualEditingBar() {
                 {currentItems.length} foto
               </span>
               {selected.type === 'slider' && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateComponent(
-                      selected.id,
-                      (c) => ({
-                        ...c,
-                        props: { ...c.props, autoplay: !(c.props.autoplay ?? true) },
-                      }),
-                      true
-                    )
-                  }
-                  className={btnCls(Boolean(selected.props.autoplay ?? true))}
-                  title="Toggle Autoplay Slider"
-                >
-                  <span className="px-1 text-[10.5px] font-semibold">Autoplay</span>
-                </button>
+                <>
+                  <select
+                    aria-label="Animasi transisi slider"
+                    title="Animasi Transisi Slider"
+                    value={String(selected.props.transition ?? 'slide')}
+                    onChange={(e) =>
+                      updateComponent(
+                        selected.id,
+                        (c) => ({
+                          ...c,
+                          props: { ...c.props, transition: e.target.value },
+                        }),
+                        true
+                      )
+                    }
+                    className="h-7 rounded-md border border-[var(--line-2)] bg-[var(--card-2)] px-2 text-[11px] font-medium text-[var(--ink)] outline-none"
+                  >
+                    <option value="slide">Anim: Slide</option>
+                    <option value="fade">Anim: Fade</option>
+                    <option value="ken-burns">Anim: Ken Burns</option>
+                    <option value="zoom">Anim: Zoom</option>
+                    <option value="blur">Anim: Blur</option>
+                    <option value="flip">Anim: 3D Flip</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateComponent(
+                        selected.id,
+                        (c) => ({
+                          ...c,
+                          props: { ...c.props, autoplay: !(c.props.autoplay ?? true) },
+                        }),
+                        true
+                      )
+                    }
+                    className={btnCls(Boolean(selected.props.autoplay ?? true))}
+                    title="Toggle Autoplay Slider"
+                  >
+                    <span className="px-1 text-[10.5px] font-semibold">Autoplay</span>
+                  </button>
+                </>
               )}
             </>
           );
