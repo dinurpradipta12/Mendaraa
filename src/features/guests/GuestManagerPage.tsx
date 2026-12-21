@@ -27,7 +27,7 @@ import {
   renderShareMessage,
   SHARE_MESSAGE_PRESETS,
 } from '../../core/utils/shareTemplates';
-import { getProjectHandle } from '../../core/utils/tokens';
+import { buildGuestInvitationPath, getProjectHandle } from '../../core/utils/tokens';
 import { repository } from '../../services/repository';
 import { useAuthStore } from '../../services/authStore';
 import { ModalDialog } from '../../components/ui/ModalDialog';
@@ -195,7 +195,7 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
         groupName: g.groupName,
         invitationStatus: g.invitationStatus,
         rsvpStatus: g.rsvpStatus,
-        personalizedUrl: `${origin}/g/${g.token}`,
+        personalizedUrl: `${origin}${buildGuestInvitationPath(project, g)}`,
       }))
     );
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -208,7 +208,7 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
   };
 
   const getFormattedInvitationMessage = (guest: GuestRecord) => {
-    const url = `${origin}/g/${guest.token}`;
+    const url = `${origin}${buildGuestInvitationPath(project, guest)}`;
     return renderShareMessage(shareTemplate, {
       guestName: guest.displayName || guest.fullName,
       guestGroup: guest.groupName,
@@ -233,7 +233,7 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
   };
 
   const copyGuestLink = async (guest: GuestRecord) => {
-    const url = `${origin}/g/${guest.token}`;
+    const url = `${origin}${buildGuestInvitationPath(project, guest)}`;
     await navigator.clipboard?.writeText(url).catch(() => {});
     setCopiedId(guest.id);
     setCopiedMode('link');
@@ -289,7 +289,11 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
             Guests & RSVP · {project.name}
           </h1>
           <p className="mt-1 text-[13.5px] font-medium text-[var(--muted)]">
-            Every recipient gets a cryptographically unique personalized link (`/g/token`) without exposing PII.
+            Setiap tamu mendapat tautan personal rapi sesuai nama undangan (misal{' '}
+            <code className="rounded bg-[var(--well)] px-1.5 py-0.5 text-xs">
+              /{getProjectHandle(project)}/namatamu
+            </code>
+            ) tanpa mengekspos data pribadi.
           </p>
         </div>
 
@@ -540,7 +544,7 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
                             )}
                           </button>
                           <Link
-                            to={`/g/${g.token}`}
+                            to={buildGuestInvitationPath(project, g)}
                             target="_blank"
                             title="Open personalized invitation"
                             className="rounded-full border border-[var(--line-2)] p-1.5 text-[var(--ink-2)] hover:bg-[var(--card-2)]"
@@ -666,7 +670,11 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
                   guestName: guests[0]?.displayName || 'Budi Santoso',
                   guestGroup: guests[0]?.groupName || 'Family',
                   eventName: project.name,
-                  invitationUrl: `${origin}/g/${guests[0]?.token || 'contoh-token-tamu'}`,
+                  invitationUrl: `${origin}${
+                    guests[0]
+                      ? buildGuestInvitationPath(project, guests[0])
+                      : `/${getProjectHandle(project)}/budisantoso`
+                  }`,
                 })}
               </pre>
             </div>

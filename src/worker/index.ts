@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { escapeHtmlAttr } from '../core/utils/sanitize';
+import { guestSlugify } from '../core/utils/tokens';
 
 export interface WorkerEnv {
   ASSETS?: Fetcher;
@@ -300,6 +301,76 @@ export function createWorkerApp() {
       document: project.publication_versions.snapshot_json,
       seo: project.publication_versions.seo_json,
       guest: null,
+    });
+  });
+
+  // Clean human-readable personalized guest link lookup: /api/public/slug/:slug/guest/:guestSlug
+  // STRICT SECURITY: Never returns guest.id, email, phone, or internal workspace/owner metadata
+  app.get('/api/public/slug/:slug/guest/:guestSlug', async (c) => {
+    const slug = c.req.param('slug').trim().toLowerCase();
+    const rawGuestSlug = c.req.param('guestSlug').trim();
+    const cleanGuestSlug = guestSlugify(rawGuestSlug);
+    if (!/^[a-z0-9-]{2,64}$/.test(slug) || !cleanGuestSlug) {
+      return c.json({ error: 'Invalid invitation or guest slug' }, 400);
+    }
+
+    const projQuery = `/rest/v1/projects?slug=eq.${encodeURIComponent(slug)}&status=eq.published&deleted_at=is.null&select=id,name,slug,event_type,published_at,publication_versions!projects_published_version_fk(snapshot_json,seo_json)`;
+    const projRes = await supabaseRestFetch<
+      Array<{
+        id: string;
+        name: string;
+        slug: string;
+        event_type: string;
+        published_at: string | null;
+        publication_versions: { snapshot_json: unknown; seo_json: Record<string, unknown> } | null;
+      }>
+    >(c.env, projQuery, {}, true);
+
+    if (!projRes.ok) {
+      return c.json(
+        { error: 'Public invitation storage not configured or unreachable' },
+        projRes.status === 503 ? 503 : 502
+      );
+    }
+
+    const project = projRes.data?.[0];
+    if (!project || !project.publication_versions) {
+      return c.json({ error: 'Invitation not found' }, 404);
+    }
+
+    const guestsQuery = `/rest/v1/guests?project_id=eq.${encodeURIComponent(project.id)}&deleted_at=is.null&select=full_name,display_name,group_name,rsvp_status`;
+    const guestsRes = await supabaseRestFetch<
+      Array<{
+        full_name: string;
+        display_name: string | null;
+        group_name: string | null;
+        rsvp_status: string;
+      }>
+    >(c.env, guestsQuery, {}, true);
+
+    const matched = (guestsRes.data ?? []).find(
+      (g) =>
+        guestSlugify(g.display_name || '') === cleanGuestSlug ||
+        guestSlugify(g.full_name || '') === cleanGuestSlug
+    );
+
+    return c.json({
+      slug: project.slug,
+      eventType: project.event_type,
+      publishedAt: project.published_at,
+      document: project.publication_versions.snapshot_json,
+      seo: project.publication_versions.seo_json,
+      guest: matched
+        ? {
+            displayName: matched.display_name || matched.full_name,
+            groupName: matched.group_name ?? 'Guest',
+            rsvpStatus: matched.rsvp_status,
+          }
+        : {
+            displayName: rawGuestSlug.replace(/[-_]+/g, ' '),
+            groupName: 'Guest',
+            rsvpStatus: 'pending',
+          },
     });
   });
 

@@ -55,3 +55,35 @@ export function getProjectHandle(project: {
   if (fromName.length >= 2) return fromName;
   return project.id.slice(0, 8);
 }
+
+/**
+ * Compact guest-name URL slug (e.g., "Dinur & Amalia" -> "dinuramalia").
+ * Strips connectors (&, and, dan, +, ×, ♡) and whitespace for clean, readable guest links.
+ */
+export function guestSlugify(input: string): string {
+  return input
+    .toLowerCase()
+    .trim()
+    .replace(/\b(dan|and)\b/gi, ' ')
+    .replace(/[&+×♡]/g, ' ')
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 48);
+}
+
+/**
+ * Builds a clean, readable personalized invitation path using couple slug + guest name
+ * (e.g. "/fajaradzro/dinuramalia"), falling back to "/g/:token" if name cannot be slugified.
+ */
+export function buildGuestInvitationPath(
+  project: { slug?: string | null; name: string; id: string } | null | undefined,
+  guest: { displayName?: string | null; fullName?: string | null; token: string }
+): string {
+  const guestHandle = guestSlugify(guest.displayName || guest.fullName || '');
+  if (project && guestHandle.length >= 2) {
+    const projectHandle = getProjectHandle(project);
+    if (projectHandle.length >= 2) {
+      return `/${projectHandle}/${guestHandle}`;
+    }
+  }
+  return `/g/${guest.token}`;
+}

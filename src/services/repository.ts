@@ -22,7 +22,7 @@ import {
   type TemplateLicenseMetadata,
   type TemplateVersionRecord,
 } from '../core/importer/types';
-import { coupleSlugify, generateId, generateSecureToken, slugify } from '../core/utils/tokens';
+import { coupleSlugify, generateId, generateSecureToken, guestSlugify, slugify } from '../core/utils/tokens';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 import {
   fileToOptimizedDataUrl,
@@ -1422,6 +1422,113 @@ export const repository = {
         groupName: guest.groupName,
         rsvpStatus: guest.rsvpStatus,
       },
+    };
+  },
+
+  async resolvePublicBySlugAndGuest(
+    slug: string,
+    guestSlug: string
+  ): Promise<{
+    slug: string;
+    projectId: string;
+    document: InvitationDocument;
+    guest: { displayName: string; groupName: string; rsvpStatus: string } | null;
+  } | null> {
+    const cleanSlug = slug.trim().toLowerCase();
+    const cleanGuestSlug = guestSlugify(decodeURIComponent(guestSlug || ''));
+    const rawGuestParam = decodeURIComponent(guestSlug || '').trim();
+
+    if (isSupabaseConfigured()) {
+      try {
+        const res = await fetch(
+          `/api/public/slug/${encodeURIComponent(cleanSlug)}/guest/${encodeURIComponent(cleanGuestSlug || rawGuestParam)}`
+        );
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          const payload = (await res.json()) as {
+            slug: string;
+            document: InvitationDocument;
+            guest: { displayName: string; groupName: string; rsvpStatus: string } | null;
+          };
+          return {
+            slug: payload.slug,
+            projectId: payload.document.projectId,
+            document: migrateDocument(payload.document),
+            guest: payload.guest,
+          };
+        }
+      } catch {
+        // Fall through to Supabase RPC / slug fallback
+      }
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        try {
+          const { data: rpcData, error: rpcErr } = await sb.rpc(
+            'resolve_public_invitation_by_slug_and_guest',
+            { p_slug: cleanSlug, p_guest_slug: cleanGuestSlug || rawGuestParam }
+          );
+          if (!rpcErr && rpcData && typeof rpcData === 'object' && 'document' in rpcData) {
+            const payload = rpcData as {
+              slug: string;
+              document: InvitationDocument;
+              guest: { displayName: string; groupName: string; rsvpStatus: string } | null;
+            };
+            return {
+              slug: payload.slug,
+              projectId: payload.document.projectId,
+              document: migrateDocument(payload.document),
+              guest: payload.guest,
+            };
+          }
+        } catch {
+          // ignore if RPC not installed yet
+        }
+      }
+
+      // Graceful fallback: open the published invitation by slug
+      const base = await this.resolvePublicBySlug(cleanSlug);
+      if (!base) return null;
+      return {
+        ...base,
+        guest: rawGuestParam
+          ? { displayName: rawGuestParam.replace(/[-_]+/g, ' '), groupName: 'Guest', rsvpStatus: 'pending' }
+          : null,
+      };
+    }
+
+    const base = await this.resolvePublicBySlug(cleanSlug);
+    if (!base) return null;
+
+    const db = readLocalDb();
+    const matchedGuest = db.guests.find(
+      (g) =>
+        g.projectId === base.projectId &&
+        (guestSlugify(g.displayName || '') === cleanGuestSlug ||
+          guestSlugify(g.fullName || '') === cleanGuestSlug ||
+          g.token === rawGuestParam)
+    );
+
+    if (matchedGuest) {
+      if (matchedGuest.invitationStatus !== 'opened') {
+        matchedGuest.invitationStatus = 'opened';
+        writeLocalDb(db);
+      }
+      return {
+        ...base,
+        guest: {
+          displayName: matchedGuest.displayName || matchedGuest.fullName,
+          groupName: matchedGuest.groupName,
+          rsvpStatus: matchedGuest.rsvpStatus,
+        },
+      };
+    }
+
+    return {
+      ...base,
+      guest: rawGuestParam
+        ? { displayName: rawGuestParam.replace(/[-_]+/g, ' '), groupName: 'Guest', rsvpStatus: 'pending' }
+        : null,
     };
   },
 

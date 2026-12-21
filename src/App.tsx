@@ -140,6 +140,7 @@ export function App() {
           <Routes>
             {/* Public Invitation Renderer — zero auth, zero editor bundle */}
             <Route path="/i/:slug" element={<PublicInvitationPage />} />
+            <Route path="/i/:slug/:guestSlug" element={<PublicInvitationPage />} />
             <Route path="/g/:token" element={<PublicInvitationPage />} />
 
             {/* Studio Authentication */}
@@ -200,7 +201,8 @@ export function App() {
             />
 
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
-            {/* Clean Root-Level Couple Slug URL (e.g., /fajarazro) */}
+            {/* Clean Root-Level Couple Slug URL (e.g., /fajaradzro and /fajaradzro/dinuramalia) */}
+            <Route path="/:slug/:guestSlug" element={<PublicInvitationPage />} />
             <Route path="/:slug" element={<PublicInvitationPage />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>

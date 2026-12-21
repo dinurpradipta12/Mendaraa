@@ -37,7 +37,11 @@ function useResponsiveBreakpoint(): {
  * Completely decoupled from the Visual Editor bundle.
  */
 export function PublicInvitationPage() {
-  const { slug, token } = useParams<{ slug?: string; token?: string }>();
+  const { slug, token, guestSlug } = useParams<{
+    slug?: string;
+    token?: string;
+    guestSlug?: string;
+  }>();
   const { breakpoint, viewportWidth, viewportHeight } = useResponsiveBreakpoint();
 
   const [loading, setLoading] = useState(true);
@@ -60,9 +64,11 @@ export function PublicInvitationPage() {
     const load = async () => {
       const result = token
         ? await repository.resolvePublicByGuestToken(token)
-        : slug
-          ? await repository.resolvePublicBySlug(slug)
-          : null;
+        : slug && guestSlug
+          ? await repository.resolvePublicBySlugAndGuest(slug, guestSlug)
+          : slug
+            ? await repository.resolvePublicBySlug(slug)
+            : null;
 
       if (cancelled) return;
       if (!result) {
@@ -93,7 +99,7 @@ export function PublicInvitationPage() {
         projectId: result.projectId,
         slug: result.slug,
         token,
-        eventType: token ? 'guest_view' : 'page_view',
+        eventType: token || guestSlug ? 'guest_view' : 'page_view',
       });
     };
 
@@ -101,7 +107,7 @@ export function PublicInvitationPage() {
     return () => {
       cancelled = true;
     };
-  }, [slug, token]);
+  }, [slug, token, guestSlug]);
 
   const handleOpenInvitation = () => {
     if (doc?.audio.enabled && doc.audio.autoplayAfterCover) {
