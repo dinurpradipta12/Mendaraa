@@ -29,6 +29,8 @@ import {
   idbDeleteProject,
   idbDeletePublishedSnapshot,
   idbListProjects,
+  idbListPublishedSnapshots,
+  idbLoadProject,
   idbLoadPublishedSnapshot,
   idbSaveProject,
   idbSavePublishedSnapshot,
@@ -1074,6 +1076,12 @@ export const repository = {
             updatedAt: row.updated_at ?? now,
           };
           await idbSaveProject(project.id, rec);
+          await idbSavePublishedSnapshot(cleanSlug, {
+            projectId: project.id,
+            slug: cleanSlug,
+            document: structuredClone(updatedDoc),
+            publishedAt: rec.publishedAt ?? now,
+          });
           return rec;
         }
       }
@@ -1116,19 +1124,26 @@ export const repository = {
         updatedAt: now,
       };
       await idbSaveProject(project.id, rec);
+      await idbSavePublishedSnapshot(cleanSlug, {
+        projectId: project.id,
+        slug: cleanSlug,
+        document: structuredClone(updatedDoc),
+        publishedAt: now,
+      });
       return rec;
     }
 
     const db = readLocalDb();
-    const conflict = db.projects.find((p) => p.slug === cleanSlug && p.id !== projectId);
+    const idbAll = await idbListProjects<ProjectRecord>();
+    const conflict =
+      db.projects.find((p) => p.slug === cleanSlug && p.id !== projectId) ??
+      idbAll.find((p) => p.slug === cleanSlug && p.id !== projectId);
     if (conflict) {
       throw new Error(`The URL slug "${cleanSlug}" is already in use.`);
     }
 
     const idx = db.projects.findIndex((p) => p.id === projectId && p.ownerId === user.id);
-    if (idx === -1) throw new Error('Unauthorized');
-
-    const prevSlug = db.projects[idx].slug;
+    const prevSlug = idx !== -1 ? db.projects[idx].slug : project.slug;
     if (prevSlug && prevSlug !== cleanSlug) {
       delete db.publishedSnapshots[prevSlug];
       await idbDeletePublishedSnapshot(prevSlug);
@@ -1154,13 +1169,22 @@ export const repository = {
     await idbSaveProject(projectId, updated);
     await idbSavePublishedSnapshot(cleanSlug, snapshot);
 
-    db.projects[idx] = updated;
+    if (idx !== -1) {
+      db.projects[idx] = updated;
+    } else {
+      db.projects.unshift(updated);
+    }
     db.publishedSnapshots[cleanSlug] = snapshot;
     const wroteFull = writeLocalDb(db);
     if (!wroteFull) {
-      db.projects[idx] = {
+      const targetIdx = idx !== -1 ? idx : 0;
+      db.projects[targetIdx] = {
         ...updated,
-        document: { ...updated.document, mediaAssets: [] },
+        document: {
+          ...updated.document,
+          mediaAssets: [],
+          customFonts: [],
+        },
       };
       delete db.publishedSnapshots[cleanSlug];
       writeLocalDb(db);
@@ -1180,20 +1204,25 @@ export const repository = {
         .update({ status: 'unpublished', updated_at: now })
         .eq('id', projectId);
       if (error) throw new Error(error.message);
+      if (project.slug) {
+        await idbDeletePublishedSnapshot(project.slug);
+      }
       return { ...project, status: 'unpublished', updatedAt: now };
     }
 
     const db = readLocalDb();
     const idx = db.projects.findIndex((p) => p.id === projectId && p.ownerId === user.id);
-    if (idx === -1) throw new Error('Unauthorized');
-    if (db.projects[idx].slug) {
-      delete db.publishedSnapshots[db.projects[idx].slug!];
-      await idbDeletePublishedSnapshot(db.projects[idx].slug!);
+    const prevSlug = (idx !== -1 ? db.projects[idx].slug : null) ?? project.slug;
+    if (prevSlug) {
+      delete db.publishedSnapshots[prevSlug];
+      await idbDeletePublishedSnapshot(prevSlug);
     }
     const updatedUnpub: ProjectRecord = { ...project, status: 'unpublished', updatedAt: now };
     await idbSaveProject(projectId, updatedUnpub);
-    db.projects[idx] = updatedUnpub;
-    writeLocalDb(db);
+    if (idx !== -1) {
+      db.projects[idx] = updatedUnpub;
+      writeLocalDb(db);
+    }
     return updatedUnpub;
   },
 
@@ -1204,20 +1233,65 @@ export const repository = {
     document: InvitationDocument;
     guest: { displayName: string; groupName: string; rsvpStatus: string } | null;
   } | null> {
+    const cleanSlug = slug.trim().toLowerCase();
     if (isSupabaseConfigured()) {
-      const res = await fetch(`/api/public/slug/${encodeURIComponent(slug)}`);
-      if (!res.ok) return null;
-      const payload = (await res.json()) as {
+      try {
+        const res = await fetch(`/api/public/slug/${encodeURIComponent(cleanSlug)}`);
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          const payload = (await res.json()) as {
+            slug: string;
+            document: InvitationDocument;
+            guest: null;
+          };
+          return {
+            slug: payload.slug,
+            projectId: payload.document.projectId,
+            document: migrateDocument(payload.document),
+            guest: null,
+          };
+        }
+      } catch {
+        // Fall through to Supabase RPC / local cache fallback
+      }
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        try {
+          const { data: rpcData, error: rpcErr } = await sb.rpc(
+            'resolve_public_invitation_by_slug',
+            { p_slug: cleanSlug }
+          );
+          if (!rpcErr && rpcData && typeof rpcData === 'object' && 'document' in rpcData) {
+            const payload = rpcData as { slug: string; document: InvitationDocument };
+            return {
+              slug: payload.slug,
+              projectId: payload.document.projectId,
+              document: migrateDocument(payload.document),
+              guest: null,
+            };
+          }
+        } catch {
+          // ignore if RPC not installed yet
+        }
+      }
+
+      // Same-browser fallback (useful during local dev or before Worker secrets are added)
+      const idbFallback = await idbLoadPublishedSnapshot<{
+        projectId: string;
         slug: string;
         document: InvitationDocument;
-        guest: null;
-      };
-      return {
-        slug: payload.slug,
-        projectId: payload.document.projectId,
-        document: migrateDocument(payload.document),
-        guest: null,
-      };
+        publishedAt: string;
+      }>(cleanSlug);
+      if (idbFallback) {
+        return {
+          slug: idbFallback.slug,
+          projectId: idbFallback.projectId,
+          document: migrateDocument(idbFallback.document),
+          guest: null,
+        };
+      }
+      return null;
     }
 
     const idbSnap = await idbLoadPublishedSnapshot<{
@@ -1225,9 +1299,9 @@ export const repository = {
       slug: string;
       document: InvitationDocument;
       publishedAt: string;
-    }>(slug);
+    }>(cleanSlug);
     const db = readLocalDb();
-    const snap = idbSnap ?? db.publishedSnapshots[slug];
+    const snap = idbSnap ?? db.publishedSnapshots[cleanSlug];
     if (!snap) return null;
     return {
       slug: snap.slug,
@@ -1243,37 +1317,94 @@ export const repository = {
     document: InvitationDocument;
     guest: { displayName: string; groupName: string; rsvpStatus: string };
   } | null> {
+    const cleanToken = token.trim();
     if (isSupabaseConfigured()) {
-      const res = await fetch(`/api/public/guest/${encodeURIComponent(token)}`);
-      if (!res.ok) return null;
-      const payload = (await res.json()) as {
-        slug: string;
-        document: InvitationDocument;
-        guest: { displayName: string; groupName: string; rsvpStatus: string };
-      };
-      return {
-        slug: payload.slug,
-        projectId: payload.document.projectId,
-        document: migrateDocument(payload.document),
-        guest: payload.guest,
-      };
+      try {
+        const res = await fetch(`/api/public/guest/${encodeURIComponent(cleanToken)}`);
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          const payload = (await res.json()) as {
+            slug: string;
+            document: InvitationDocument;
+            guest: { displayName: string; groupName: string; rsvpStatus: string };
+          };
+          return {
+            slug: payload.slug,
+            projectId: payload.document.projectId,
+            document: migrateDocument(payload.document),
+            guest: payload.guest,
+          };
+        }
+      } catch {
+        // Fall through to Supabase RPC fallback
+      }
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        try {
+          const { data: rpcData, error: rpcErr } = await sb.rpc(
+            'resolve_public_invitation_by_token',
+            { p_token: cleanToken }
+          );
+          if (!rpcErr && rpcData && typeof rpcData === 'object' && 'document' in rpcData) {
+            const payload = rpcData as {
+              slug: string;
+              document: InvitationDocument;
+              guest: { displayName: string; groupName: string; rsvpStatus: string };
+            };
+            return {
+              slug: payload.slug,
+              projectId: payload.document.projectId,
+              document: migrateDocument(payload.document),
+              guest: payload.guest,
+            };
+          }
+        } catch {
+          // ignore if RPC not installed yet
+        }
+      }
+      return null;
     }
 
     const db = readLocalDb();
-    const guest = db.guests.find((g) => g.token === token);
+    const guest = db.guests.find((g) => g.token === cleanToken);
     if (!guest) return null;
-    const localProj = db.projects.find((p) => p.id === guest.projectId);
-    const idbSnap = localProj?.slug
-      ? await idbLoadPublishedSnapshot<{
-          projectId: string;
-          slug: string;
-          document: InvitationDocument;
-          publishedAt: string;
-        }>(localProj.slug)
+
+    type PublishedSnap = {
+      projectId: string;
+      slug: string;
+      document: InvitationDocument;
+      publishedAt: string;
+    };
+
+    const localProj =
+      db.projects.find((p) => p.id === guest.projectId) ??
+      (await idbLoadProject<ProjectRecord>(guest.projectId));
+
+    let snap: PublishedSnap | null = localProj?.slug
+      ? await idbLoadPublishedSnapshot<PublishedSnap>(localProj.slug)
       : null;
-    const snap =
-      idbSnap ??
-      Object.values(db.publishedSnapshots).find((s) => s.projectId === guest.projectId);
+
+    if (!snap) {
+      const allIdbSnaps = await idbListPublishedSnapshots<PublishedSnap>();
+      snap = allIdbSnaps.find((s) => s.projectId === guest.projectId) ?? null;
+    }
+
+    if (!snap) {
+      snap =
+        Object.values(db.publishedSnapshots).find((s) => s.projectId === guest.projectId) ?? null;
+    }
+
+    // Final safety fallback: if project itself is marked published in IndexedDB, serve its document
+    if (!snap && localProj && localProj.status === 'published' && localProj.slug) {
+      snap = {
+        projectId: localProj.id,
+        slug: localProj.slug,
+        document: localProj.document,
+        publishedAt: localProj.publishedAt ?? localProj.updatedAt,
+      };
+    }
+
     if (!snap) return null;
 
     // Mark opened without exposing guest PII

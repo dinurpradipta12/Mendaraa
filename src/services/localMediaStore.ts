@@ -124,6 +124,33 @@ export function idbDeletePublishedSnapshot(slug: string): Promise<void> {
   return idbDel(`${PUBLISHED_KEY_PREFIX}${slug}`);
 }
 
+export async function idbListPublishedSnapshots<T>(): Promise<T[]> {
+  const db = await openDb();
+  if (!db) return [];
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const store = tx.objectStore(IDB_STORE);
+      const results: T[] = [];
+      const req = store.openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) {
+          resolve(results);
+          return;
+        }
+        if (typeof cursor.key === 'string' && cursor.key.startsWith(PUBLISHED_KEY_PREFIX)) {
+          results.push(cursor.value as T);
+        }
+        cursor.continue();
+      };
+      req.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
+}
+
 /**
  * Optimizes large raster images (JPG/PNG/WebP) to a crisp max dimension (1440px)
  * so Local Mode data URLs stay lightweight while preserving PNG/WebP transparency.
