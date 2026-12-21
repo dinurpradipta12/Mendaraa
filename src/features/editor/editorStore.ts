@@ -13,6 +13,7 @@ import type {
   ThemeConfig,
 } from '../../core/document/schema';
 import {
+  autoAdjustPageFromMobile,
   createBlankPage,
   createComponent,
   getPageContentBounds,
@@ -139,6 +140,11 @@ interface EditorState {
   applyPageTransitionToAll: () => void;
   triggerPageTransitionPreview: () => void;
   syncBreakpointFromDesktop: (bp: 'tablet' | 'mobile') => void;
+  autoAdjustFromMobile: (
+    target: 'tablet' | 'desktop',
+    scope?: 'active-page' | 'all-pages',
+    pageId?: string
+  ) => void;
 
   // Theme, Media, Audio, Fonts, Publish
   applyTheme: (theme: ThemeConfig, selective: boolean) => void;
@@ -1014,6 +1020,24 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         };
       }),
     }));
+    set({ document: nextDoc, saveStatus: 'dirty' });
+  },
+
+  autoAdjustFromMobile: (target, scope = 'active-page', pageId) => {
+    const { document, activePageId, pushSnapshot } = get();
+    if (!document) return;
+    pushSnapshot();
+    const targetPageId = pageId ?? activePageId;
+    const nextDoc: InvitationDocument = {
+      ...document,
+      pages: document.pages.map((p) => {
+        if (scope === 'all-pages' || p.id === targetPageId) {
+          return autoAdjustPageFromMobile(p, target);
+        }
+        return p;
+      }),
+      updatedAt: new Date().toISOString(),
+    };
     set({ document: nextDoc, saveStatus: 'dirty' });
   },
 

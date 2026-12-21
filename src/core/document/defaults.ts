@@ -266,6 +266,202 @@ export function resolveFrame(
   };
 }
 
+/**
+ * Automatically adapts a page's Tablet or Desktop layout from its current Mobile layout
+ * without ever altering the resolved Mobile frames or Mobile font sizes.
+ *
+ * - Full-bleed background images/shapes expand edge-to-edge on the target viewport.
+ * - Full-width horizontal shape overlays (e.g. bottom gradient fades) span the full target width.
+ * - All foreground design elements preserve their exact relative composition, aspect ratio,
+ *   layering, rotation, and proportional typography, centered cleanly on the target stage.
+ * - When adjusting Desktop, both Mobile and Tablet frames/font sizes are frozen first so
+ *   neither Mobile nor Tablet is disturbed.
+ */
+export function autoAdjustPageFromMobile(
+  page: InvitationPage,
+  target: 'tablet' | 'desktop'
+): InvitationPage {
+  const srcW = Math.max(1, page.canvas.mobile.width);
+  const srcH = Math.max(1, page.canvas.mobile.height);
+  const dstW = Math.max(1, page.canvas[target].width);
+  const dstH = Math.max(1, page.canvas[target].height);
+
+  const origDesktopBounds = getPageContentBounds(page);
+  const origMobileScale = getUniformBreakpointScale('mobile', page.canvas, origDesktopBounds);
+  const origTabletScale = getUniformBreakpointScale('tablet', page.canvas, origDesktopBounds);
+
+  // 1. Snapshot exact resolved Mobile (and Tablet) state BEFORE any mutation
+  const snapshots = page.components.map((cmp) => {
+    const mobileFrame = resolveFrame(cmp.layout, 'mobile', page.canvas, origDesktopBounds);
+    const tabletFrame = resolveFrame(cmp.layout, 'tablet', page.canvas, origDesktopBounds);
+    const typo = cmp.style.typography;
+    const hasExplicitMobile = Boolean(cmp.layout.mobile && cmp.layout.mobile.y !== undefined);
+    const mobileFontSize = typo
+      ? typo.mobileFontSize !== undefined && (hasExplicitMobile || typo.mobileFontSize !== 28)
+        ? typo.mobileFontSize
+        : Math.max(8, Math.round(typo.fontSize * origMobileScale))
+      : undefined;
+    const tabletFontSize = typo
+      ? typo.tabletFontSize ?? Math.max(8, Math.round(typo.fontSize * origTabletScale))
+      : undefined;
+
+    const isBgRemoved = Boolean(cmp.props && (cmp.props as Record<string, unknown>).bgRemoved);
+    const isFullBleedBg =
+      (cmp.type === 'image' || cmp.type === 'shape') &&
+      !isBgRemoved &&
+      !mobileFrame.rotation &&
+      mobileFrame.width >= srcW * 0.9 &&
+      mobileFrame.height >= srcH * 0.9;
+    const isFullWidthBand =
+      !isFullBleedBg &&
+      cmp.type === 'shape' &&
+      !mobileFrame.rotation &&
+      mobileFrame.width >= srcW * 0.9 &&
+      mobileFrame.height < srcH * 0.9;
+
+    return {
+      cmp,
+      mobileFrame,
+      tabletFrame,
+      mobileFontSize,
+      tabletFontSize,
+      isFullBleedBg,
+      isFullWidthBand,
+    };
+  });
+
+  // 2. Measure foreground mobile content bounds to choose a crisp, non-clipping uniform scale
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  for (const s of snapshots) {
+    if (s.cmp.hidden || !s.mobileFrame.visible) continue;
+    if (s.isFullBleedBg || s.isFullWidthBand) continue;
+    minX = Math.min(minX, s.mobileFrame.x);
+    minY = Math.min(minY, s.mobileFrame.y);
+    maxX = Math.max(maxX, s.mobileFrame.x + s.mobileFrame.width);
+    maxY = Math.max(maxY, s.mobileFrame.y + s.mobileFrame.height);
+  }
+
+  const baseFitScale = Math.min(dstW / srcW, dstH / srcH);
+  let uniformScale = baseFitScale;
+  if (Number.isFinite(minY) && Number.isFinite(maxY)) {
+    const contentW = Math.max(1, maxX - minX);
+    const contentH = Math.max(1, maxY - minY);
+    const maxBonus = target === 'desktop' ? 1.1 : 1.06;
+    const padX = Math.round(dstW * 0.06);
+    const padY = Math.round(dstH * 0.04);
+    const headroomScale = Math.min(
+      maxBonus,
+      (dstW - padX) / contentW,
+      (dstH - padY) / contentH
+    );
+    // Only gently scale up if mobile content has comfortable vertical margin
+    if (minY >= 24 && maxY <= srcH - 24 && headroomScale > baseFitScale) {
+      uniformScale = Math.min(maxBonus, headroomScale);
+    } else if (contentH * baseFitScale > dstH - 16) {
+      uniformScale = Math.max(0.45, Math.min(baseFitScale, (dstH - 16) / contentH));
+    }
+  }
+
+  const scaleY = dstH / srcH;
+  const srcCx = srcW / 2;
+  const srcCy = srcH / 2;
+  const dstCx = dstW / 2;
+  const dstCy = dstH / 2;
+
+  // 3. Map every component cleanly to target breakpoint while locking Mobile untouched
+  const nextComponents: CanvasComponent[] = snapshots.map((snap) => {
+    const { cmp, mobileFrame, tabletFrame, mobileFontSize, tabletFontSize, isFullBleedBg, isFullWidthBand } =
+      snap;
+
+    let targetFrame: Frame;
+    if (isFullBleedBg) {
+      targetFrame = {
+        ...mobileFrame,
+        x: 0,
+        y: 0,
+        width: dstW,
+        height: dstH,
+      };
+    } else if (isFullWidthBand) {
+      targetFrame = {
+        ...mobileFrame,
+        x: 0,
+        y: Math.round(mobileFrame.y * scaleY),
+        width: dstW,
+        height: Math.max(8, Math.round(mobileFrame.height * scaleY)),
+      };
+    } else {
+      const elCx = mobileFrame.x + mobileFrame.width / 2;
+      const elCy = mobileFrame.y + mobileFrame.height / 2;
+      const nextW = Math.max(16, Math.round(mobileFrame.width * uniformScale));
+      const nextH = Math.max(8, Math.round(mobileFrame.height * uniformScale));
+      const nextCx = dstCx + (elCx - srcCx) * uniformScale;
+      const nextCy = dstCy + (elCy - srcCy) * uniformScale;
+      targetFrame = {
+        ...mobileFrame,
+        x: Math.round(nextCx - nextW / 2),
+        y: Math.round(nextCy - nextH / 2),
+        width: nextW,
+        height: nextH,
+      };
+    }
+
+    const nextTargetFontSize =
+      mobileFontSize !== undefined
+        ? Math.max(8, Math.min(240, Math.round(mobileFontSize * uniformScale)))
+        : undefined;
+
+    if (target === 'tablet') {
+      // Only update tablet override; desktop & mobile stay 100% untouched
+      return {
+        ...cmp,
+        layout: {
+          ...cmp.layout,
+          tablet: targetFrame,
+        },
+        style: cmp.style.typography
+          ? {
+              ...cmp.style,
+              typography: {
+                ...cmp.style.typography,
+                tabletFontSize: nextTargetFontSize,
+              },
+            }
+          : cmp.style,
+      };
+    }
+
+    // Target is 'desktop': freeze mobile & tablet frames/font sizes so neither shifts
+    return {
+      ...cmp,
+      layout: {
+        desktop: targetFrame,
+        tablet: tabletFrame,
+        mobile: mobileFrame,
+      },
+      style: cmp.style.typography
+        ? {
+            ...cmp.style,
+            typography: {
+              ...cmp.style.typography,
+              fontSize: nextTargetFontSize ?? cmp.style.typography.fontSize,
+              tabletFontSize,
+              mobileFontSize,
+            },
+          }
+        : cmp.style,
+    };
+  });
+
+  return {
+    ...page,
+    components: nextComponents,
+  };
+}
+
 export function interpolateGuestText(
   text: string,
   guest?: { displayName?: string; fullName?: string; groupName?: string } | null

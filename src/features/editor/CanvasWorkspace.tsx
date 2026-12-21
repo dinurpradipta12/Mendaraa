@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, Copy, Keyboard, Layers, Lock, LockOpen, Maximize2, Minus, Plus, RotateCw, Sparkles, Trash2, Upload, X } from 'lucide-react';
+import { ChevronRight, Copy, Keyboard, Layers, Lock, LockOpen, Maximize2, Minus, Plus, RotateCw, Sparkles, Trash2, Upload, Wand2, X } from 'lucide-react';
 import type { CanvasComponent, Frame } from '../../core/document/schema';
 import { getPageContentBounds, resolveFrame } from '../../core/document/defaults';
 import { parseYouTubeUrl } from '../../core/utils/youtube';
@@ -141,6 +141,7 @@ export function CanvasWorkspace() {
     toggleGrid,
     toggleRulers,
     syncBreakpointFromDesktop,
+    autoAdjustFromMobile,
     triggerReplay,
     reorderLayer,
     groupSelected,
@@ -1650,6 +1651,25 @@ export function CanvasWorkspace() {
                       </span>
                     </button>
                     <div className="flex shrink-0 items-center gap-1.5">
+                      {(breakpoint === 'desktop' || breakpoint === 'tablet') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActivePage(pg.id);
+                            autoAdjustFromMobile(breakpoint, 'active-page', pg.id);
+                            showIntakeToast(
+                              `Layout ${breakpoint === 'desktop' ? 'Desktop' : 'Tablet'} "${pg.name}" disesuaikan dari Mobile · Mobile tetap aman`,
+                              'ok'
+                            );
+                          }}
+                          title={`Sesuaikan otomatis layout ${breakpoint === 'desktop' ? 'Desktop' : 'Tablet'} halaman ini mengikuti desain Mobile tanpa mengubah Mobile`}
+                          aria-label={`Auto adjust ${breakpoint} layout for ${pg.name} from mobile`}
+                          className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 text-[10px] font-semibold text-[var(--accent-text)] ring-1 ring-[var(--accent)]/35 transition hover:bg-[var(--accent)] hover:text-white"
+                        >
+                          <Wand2 className="h-3 w-3 shrink-0" />
+                          <span>Auto Adjust</span>
+                        </button>
+                      )}
                       {pgIdx === 0 && (
                         <button
                           type="button"
@@ -2266,18 +2286,63 @@ export function CanvasWorkspace() {
         className="absolute bottom-3 right-3 z-20 flex items-center gap-1 rounded-full bg-[var(--card)]/95 p-1 text-[11px] font-semibold text-[var(--ink)] shadow-lg ring-1 ring-[var(--line-2)] backdrop-blur-md"
         onClick={(e) => e.stopPropagation()}
       >
-        {breakpoint !== 'desktop' && (
+        {(breakpoint === 'desktop' || breakpoint === 'tablet') && (
+          <>
+            {breakpoint === 'tablet' && (
+              <span
+                title="Perubahan posisi, ukuran, dan font di mode tablet tersimpan terpisah dan tidak mengubah Desktop atau Mobile"
+                className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--card-2)] px-2.5 text-[10px] font-semibold text-[var(--ink-2)]"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                <span>Tablet Independen</span>
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                autoAdjustFromMobile(breakpoint, 'active-page');
+                showIntakeToast(
+                  `Layout ${breakpoint === 'desktop' ? 'Desktop' : 'Tablet'} disesuaikan otomatis dari Mobile · Mobile tetap aman`,
+                  'ok'
+                );
+              }}
+              title={`Sesuaikan otomatis halaman aktif di ${breakpoint === 'desktop' ? 'Desktop' : 'Tablet'} mengikuti tampilan Mobile tanpa mengubah Mobile`}
+              className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 text-[10.5px] font-semibold text-[var(--accent-text)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
+            >
+              <Wand2 className="h-3 w-3 shrink-0" />
+              <span>Auto Adjust</span>
+            </button>
+            {document.pages.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  autoAdjustFromMobile(breakpoint, 'all-pages');
+                  showIntakeToast(
+                    `Semua ${document.pages.length} halaman di ${breakpoint === 'desktop' ? 'Desktop' : 'Tablet'} disesuaikan dari Mobile · Mobile tetap aman`,
+                    'ok'
+                  );
+                }}
+                title={`Auto Adjust semua ${document.pages.length} halaman di ${breakpoint === 'desktop' ? 'Desktop' : 'Tablet'} dari layout Mobile tanpa mengubah Mobile`}
+                className="inline-flex h-7 items-center rounded-full bg-[var(--card-2)] px-2.5 text-[10.5px] font-semibold text-[var(--ink-2)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent-text)]"
+              >
+                Semua Hal.
+              </button>
+            )}
+            <span className="mx-0.5 h-4 w-px bg-[var(--line-2)]" />
+          </>
+        )}
+        {breakpoint === 'mobile' && (
           <>
             <span
-              title={`Perubahan posisi, ukuran, dan font di mode ${breakpoint} tersimpan terpisah dan tidak mengubah Desktop`}
+              title="Perubahan posisi, ukuran, dan font di mode mobile tersimpan terpisah dan tidak mengubah Desktop"
               className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--card-2)] px-2.5 text-[10px] font-semibold capitalize text-[var(--ink-2)]"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              <span>{breakpoint} Independen</span>
+              <span>mobile Independen</span>
             </span>
             <button
               type="button"
-              onClick={() => syncBreakpointFromDesktop(breakpoint)}
+              onClick={() => syncBreakpointFromDesktop('mobile')}
               title="Reset posisi & ukuran font breakpoint ini agar mengikuti susunan Desktop"
               className="inline-flex h-7 items-center rounded-full bg-[var(--accent-soft)] px-2.5 text-[10.5px] font-semibold text-[var(--accent-text)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
             >

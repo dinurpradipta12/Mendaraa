@@ -5,8 +5,10 @@ import {
 } from '../document/schema';
 import { migrateDocument } from '../document/migrations';
 import {
+  autoAdjustPageFromMobile,
   createBlankDocument,
   createComponent,
+  getPageContentBounds,
   interpolateGuestText,
   resolveFrame,
   SYSTEM_THEMES,
@@ -84,6 +86,78 @@ describe('Document Schema, Components & Templates', () => {
         groupName: 'Family',
       })
     ).toBe('DEAR Dinur & Amalia — Dinur & Amalia (Family)');
+  });
+
+  it('auto-adjusts Desktop and Tablet from Mobile without altering Mobile layout', () => {
+    const theme = SYSTEM_THEMES[0];
+    const doc = createBlankDocument('proj_auto', 'Auto Adjust Test', 'wedding', theme);
+    const page = doc.pages[0];
+    const bg = createComponent('image', theme, {
+      name: 'Full BG',
+      layout: {
+        desktop: { x: 0, y: 0, width: 1024, height: 760, rotation: 0, visible: true },
+        mobile: { x: 0, y: 0, width: 390, height: 760, rotation: 0, visible: true },
+      },
+    });
+    const title = createComponent('text', theme, {
+      name: 'Title',
+      layout: {
+        desktop: { x: 40, y: 40, width: 300, height: 80, rotation: 0, visible: true },
+        mobile: { x: 45, y: 120, width: 300, height: 70, rotation: 0, visible: true },
+      },
+      style: {
+        ...createComponent('text', theme).style,
+        typography: {
+          ...createComponent('text', theme).style.typography!,
+          fontSize: 48,
+          mobileFontSize: 28,
+        },
+      },
+    });
+    const implicitMobileBtn = createComponent('button', theme, {
+      name: 'CTA',
+      layout: {
+        desktop: { x: 120, y: 500, width: 200, height: 48, rotation: 0, visible: true },
+      },
+    });
+    page.components = [bg, title, implicitMobileBtn];
+
+    const boundsBefore = getPageContentBounds(page);
+    const mobileBefore = page.components.map((c) =>
+      resolveFrame(c.layout, 'mobile', page.canvas, boundsBefore)
+    );
+
+    const adjustedDesktop = autoAdjustPageFromMobile(page, 'desktop');
+    const adjustedBoth = autoAdjustPageFromMobile(adjustedDesktop, 'tablet');
+
+    // Mobile frames MUST remain 100% identical after adjusting both Desktop and Tablet
+    const boundsAfter = getPageContentBounds(adjustedBoth);
+    const mobileAfter = adjustedBoth.components.map((c) =>
+      resolveFrame(c.layout, 'mobile', adjustedBoth.canvas, boundsAfter)
+    );
+    expect(mobileAfter).toEqual(mobileBefore);
+
+    // Full-bleed background expands edge-to-edge on Desktop & Tablet
+    expect(adjustedBoth.components[0].layout.desktop).toMatchObject({
+      x: 0,
+      y: 0,
+      width: page.canvas.desktop.width,
+      height: page.canvas.desktop.height,
+    });
+    expect(adjustedBoth.components[0].layout.tablet).toMatchObject({
+      x: 0,
+      y: 0,
+      width: page.canvas.tablet.width,
+      height: page.canvas.tablet.height,
+    });
+
+    // Centered mobile title (cx=195 on 390) stays horizontally centered on Desktop (cx=512 on 1024) & Tablet (cx=384 on 768)
+    const desktopTitle = adjustedBoth.components[1].layout.desktop;
+    const tabletTitle = resolveFrame(adjustedBoth.components[1].layout, 'tablet', adjustedBoth.canvas);
+    expect(Math.abs(desktopTitle.x + desktopTitle.width / 2 - 512)).toBeLessThanOrEqual(2);
+    expect(Math.abs(tabletTitle.x + tabletTitle.width / 2 - 384)).toBeLessThanOrEqual(2);
+    // Explicit mobileFontSize (28) is preserved intact
+    expect(adjustedBoth.components[1].style.typography?.mobileFontSize).toBe(28);
   });
 });
 

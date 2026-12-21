@@ -777,9 +777,10 @@ export function ComponentRenderer({
   const typo = s.typography;
   const uniformScale = getUniformBreakpointScale(breakpoint, canvasDims, contentBounds);
   const rawDesktopSize = typo?.fontSize;
+  const hasExplicitMobileFrame = Boolean(component.layout.mobile && component.layout.mobile.y !== undefined);
   const fontSize =
     breakpoint === 'mobile'
-      ? typo?.mobileFontSize !== undefined && typo.mobileFontSize !== 28
+      ? typo?.mobileFontSize !== undefined && (hasExplicitMobileFrame || typo.mobileFontSize !== 28)
         ? typo.mobileFontSize
         : rawDesktopSize
           ? Math.max(8, Math.round(rawDesktopSize * uniformScale))
