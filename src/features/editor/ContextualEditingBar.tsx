@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import {
   AlignCenter,
   AlignCenterHorizontal,
@@ -14,6 +15,7 @@ import {
   Bold,
   Copy,
   Group,
+  ImagePlus,
   Italic,
   Loader2,
   Lock,
@@ -30,7 +32,10 @@ import {
 } from 'lucide-react';
 import type { BlendMode, ComponentStyle, TypographyStyle } from '../../core/document/schema';
 import { GOOGLE_FONT_CATALOG } from '../../core/document/defaults';
+import { generateId } from '../../core/utils/tokens';
 import { BLEND_MODE_OPTIONS } from '../../services/aiBackgroundRemover';
+import { repository } from '../../services/repository';
+import { useAuthStore } from '../../services/authStore';
 import { useEditorStore } from './editorStore';
 
 const WEIGHT_OPTIONS: Array<{ label: string; value: number }> = [
@@ -48,12 +53,16 @@ const WEIGHT_OPTIONS: Array<{ label: string; value: number }> = [
  * whenever one or more canvas objects are active/selected.
  */
 export function ContextualEditingBar() {
+  const { user } = useAuthStore();
+  const slideUploadInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingSlides, setUploadingSlides] = useState(false);
   const {
     document,
     activePageId,
     selectedIds,
     breakpoint,
     updateComponent,
+    addMediaAsset,
     pushSnapshot,
     alignSelected,
     groupSelected,
@@ -646,6 +655,89 @@ export function ContextualEditingBar() {
                   className="w-10 bg-transparent font-mono text-[11px] font-semibold text-[var(--ink)] outline-none"
                 />
               </label>
+            </>
+          );
+        })()}
+
+        {/* 2B. SLIDER / GALLERY QUICK UPLOAD */}
+        {selected && (selected.type === 'slider' || selected.type === 'gallery') && (() => {
+          const propKey = selected.type === 'slider' ? 'slides' : 'images';
+          const currentItems = Array.isArray(selected.props[propKey])
+            ? (selected.props[propKey] as Array<{ id: string; url: string; caption?: string }>)
+            : [];
+          const handleQuickUpload = async (files: FileList | null) => {
+            if (!user || !files || files.length === 0) return;
+            setUploadingSlides(true);
+            try {
+              const added: Array<{ id: string; url: string; caption?: string }> = [];
+              for (const file of Array.from(files)) {
+                if (!file.type.startsWith('image/')) continue;
+                const asset = await repository.uploadAsset(user, file, 'image');
+                addMediaAsset(asset);
+                added.push({ id: generateId('slide'), url: asset.url, caption: '' });
+              }
+              if (added.length > 0) {
+                updateComponent(
+                  selected.id,
+                  (c) => ({
+                    ...c,
+                    props: { ...c.props, [propKey]: [...currentItems, ...added] },
+                  }),
+                  true
+                );
+              }
+            } finally {
+              setUploadingSlides(false);
+              if (slideUploadInputRef.current) slideUploadInputRef.current.value = '';
+            }
+          };
+
+          return (
+            <>
+              <input
+                ref={slideUploadInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => void handleQuickUpload(e.target.files)}
+              />
+              <button
+                type="button"
+                disabled={uploadingSlides}
+                onClick={() => slideUploadInputRef.current?.click()}
+                title="Upload foto baru ke slider / galeri"
+                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-[var(--accent)] px-2.5 text-[11px] font-semibold text-white shadow-xs transition hover:bg-[var(--accent-hi)] disabled:opacity-60"
+              >
+                {uploadingSlides ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <ImagePlus className="h-3.5 w-3.5" />
+                )}
+                <span>{uploadingSlides ? 'Mengunggah...' : 'Upload Foto'}</span>
+              </button>
+              <span className="shrink-0 rounded-md bg-[var(--card-2)] px-2 py-1 text-[10.5px] font-semibold text-[var(--muted)]">
+                {currentItems.length} foto
+              </span>
+              {selected.type === 'slider' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateComponent(
+                      selected.id,
+                      (c) => ({
+                        ...c,
+                        props: { ...c.props, autoplay: !(c.props.autoplay ?? true) },
+                      }),
+                      true
+                    )
+                  }
+                  className={btnCls(Boolean(selected.props.autoplay ?? true))}
+                  title="Toggle Autoplay Slider"
+                >
+                  <span className="px-1 text-[10.5px] font-semibold">Autoplay</span>
+                </button>
+              )}
             </>
           );
         })()}

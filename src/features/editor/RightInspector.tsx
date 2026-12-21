@@ -24,6 +24,7 @@ import { repository } from '../../services/repository';
 import { useAuthStore } from '../../services/authStore';
 import { useEditorStore } from './editorStore';
 import { FontPickerModal, type SyncedFontItem } from './FontPickerModal';
+import { MediaSlideManager, type SlidePhotoItem } from './MediaSlideManager';
 
 type FadeMaskDirection = 'to top' | 'to bottom' | 'to right' | 'to left' | 'edges' | 'vignette';
 
@@ -1181,6 +1182,45 @@ export function InspectorContent() {
                       type="checkbox"
                       checked={Boolean(p.lightbox ?? true)}
                       onChange={(e) => updateProp('lightbox', e.target.checked)}
+                    />
+                  </label>
+                  <MediaSlideManager
+                    label="Foto Gallery"
+                    items={Array.isArray(p.images) ? (p.images as SlidePhotoItem[]) : []}
+                    onChange={(next) => updateProp('images', next)}
+                  />
+                </div>
+              )}
+
+              {selected.type === 'slider' && (
+                <div className="space-y-2.5">
+                  <MediaSlideManager
+                    label="Foto Slider"
+                    items={Array.isArray(p.slides) ? (p.slides as SlidePhotoItem[]) : []}
+                    onChange={(next) => updateProp('slides', next)}
+                  />
+                  <label className="flex items-center justify-between text-[11px]">
+                    <span>Autoplay</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(p.autoplay ?? true)}
+                      onChange={(e) => updateProp('autoplay', e.target.checked)}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between text-[11px]">
+                    <span>Tampilkan Panah</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(p.showArrows ?? true)}
+                      onChange={(e) => updateProp('showArrows', e.target.checked)}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between text-[11px]">
+                    <span>Tampilkan Indikator Dots</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(p.showPagination ?? true)}
+                      onChange={(e) => updateProp('showPagination', e.target.checked)}
                     />
                   </label>
                 </div>
