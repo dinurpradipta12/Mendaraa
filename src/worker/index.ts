@@ -195,6 +195,21 @@ export function createWorkerApp() {
     })
   );
 
+  // Public runtime client config (ONLY public Supabase URL & anon key — NEVER service role key)
+  app.get('/api/config', (c) => {
+    const supabaseUrl = c.env?.SUPABASE_URL?.trim() || '';
+    const supabaseAnonKey = c.env?.SUPABASE_ANON_KEY?.trim() || '';
+    c.header('Cache-Control', 'public, max-age=300');
+    return c.json({
+      supabaseUrl:
+        supabaseUrl && !supabaseUrl.includes('your-project.supabase.co') ? supabaseUrl : null,
+      supabaseAnonKey:
+        supabaseAnonKey && !supabaseAnonKey.includes('your-supabase-anon-key')
+          ? supabaseAnonKey
+          : null,
+    });
+  });
+
   // Liveness check (process/isolate alive)
   app.get('/api/health', (c) => {
     return c.json({
@@ -219,7 +234,10 @@ export function createWorkerApp() {
     }
     try {
       const res = await fetch(`${c.env.SUPABASE_URL!.replace(/\/$/, '')}/rest/v1/`, {
-        headers: { apikey: c.env.SUPABASE_ANON_KEY! },
+        headers: {
+          apikey: c.env.SUPABASE_ANON_KEY!,
+          Authorization: `Bearer ${c.env.SUPABASE_ANON_KEY!}`,
+        },
         signal: AbortSignal.timeout(4000),
       });
       if (!res.ok) {
