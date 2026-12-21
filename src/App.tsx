@@ -65,8 +65,9 @@ function LatestOrNewEditorRoute() {
   useEffect(() => {
     if (!user || startedRef.current) return;
     startedRef.current = true;
+    const activeWsId = repository.getActiveWorkspaceId(user);
     repository
-      .listProjects(user)
+      .listProjects(user, activeWsId)
       .then(async (projects) => {
         if (projects.length > 0) {
           navigate(`/editor/${projects[0].id}`, { replace: true });
@@ -76,6 +77,7 @@ function LatestOrNewEditorRoute() {
           name: 'Untitled Invitation',
           eventType: 'custom',
           template: null,
+          workspaceId: activeWsId,
         });
         navigate(`/editor/${created.id}`, { replace: true });
       })
@@ -104,6 +106,7 @@ function NewBlankEditorRoute() {
         name: 'Untitled Invitation',
         eventType: 'custom',
         template: null,
+        workspaceId: repository.getActiveWorkspaceId(user),
       })
       .then((created) => {
         navigate(`/editor/${created.id}`, { replace: true });

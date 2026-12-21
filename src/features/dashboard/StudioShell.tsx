@@ -53,25 +53,31 @@ export function StudioLayout() {
     return window.document.documentElement.getAttribute('data-theme') === 'dark';
   });
 
-  // Sync active project ID & compute studio health score
+  // Sync active project ID strictly within the currently selected workspace
   useEffect(() => {
+    if (!user) return;
+    const activeWsId = repository.getActiveWorkspaceId(user);
+    const wsLastKey = `${LAST_PROJECT_KEY}_${activeWsId}`;
+
     if (params.projectId) {
       setResolvedProjectId(params.projectId);
       try {
-        localStorage.setItem(LAST_PROJECT_KEY, params.projectId);
+        localStorage.setItem(wsLastKey, params.projectId);
       } catch {
         // ignore
       }
     }
-    if (!user) return;
+
     let cancelled = false;
     const refreshWorkspaces = () => {
-      repository.listProjects(user).then((list) => {
+      const currentWsId = repository.getActiveWorkspaceId(user);
+      const currentKey = `${LAST_PROJECT_KEY}_${currentWsId}`;
+      repository.listProjects(user, currentWsId).then((list) => {
         if (cancelled) return;
         if (list.length > 0) {
           let storedId: string | null = null;
           try {
-            storedId = localStorage.getItem(LAST_PROJECT_KEY);
+            storedId = localStorage.getItem(currentKey);
           } catch {
             // ignore
           }
@@ -83,13 +89,14 @@ export function StudioLayout() {
             if (prev && list.some((p) => p.id === prev)) return prev;
             const firstId = list[0].id;
             try {
-              localStorage.setItem(LAST_PROJECT_KEY, firstId);
+              localStorage.setItem(currentKey, firstId);
             } catch {
               // ignore
             }
             return firstId;
           });
         } else {
+          // Active workspace has no invitations yet — never bleed into another workspace's project!
           setResolvedProjectId(null);
         }
       });
