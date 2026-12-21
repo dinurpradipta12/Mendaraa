@@ -185,6 +185,10 @@ function GalleryBlock({
     id: string;
     url: string;
     caption?: string;
+    posX?: number;
+    posY?: number;
+    zoom?: number;
+    fit?: 'cover' | 'contain';
   }>;
   const layoutMode = String(props.layoutMode ?? 'grid');
   const columns = Number(props.columns ?? 3);
@@ -193,11 +197,19 @@ function GalleryBlock({
   const showArrows = Boolean(props.showArrows ?? true);
   const showPagination = Boolean(props.showPagination ?? true);
   const autoplay = Boolean(props.autoplay ?? false);
+  const editorPreviewIndex =
+    typeof props.editorPreviewIndex === 'number' ? props.editorPreviewIndex : null;
 
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(!autoplay);
   const [lightboxImg, setLightboxImg] = useState<{ url: string; caption?: string } | null>(null);
   const lightboxRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (!interactive && editorPreviewIndex !== null && images.length > 0) {
+      setIndex(Math.max(0, Math.min(images.length - 1, editorPreviewIndex)));
+    }
+  }, [interactive, editorPreviewIndex, images.length]);
 
   useEffect(() => {
     if (lightboxImg && lightboxRef.current && !lightboxRef.current.open) {
@@ -230,20 +242,42 @@ function GalleryBlock({
     layoutMode === 'horizontal-slider' ||
     layoutMode === 'vertical-slider';
 
+  const getSlideImgStyle = (img: {
+    posX?: number;
+    posY?: number;
+    zoom?: number;
+    fit?: 'cover' | 'contain';
+  }): React.CSSProperties => {
+    const px = img.posX ?? 50;
+    const py = img.posY ?? 50;
+    const z = img.zoom && img.zoom > 1 ? img.zoom : 1;
+    return {
+      objectFit: img.fit || 'cover',
+      objectPosition: `${px}% ${py}%`,
+      transformOrigin: `${px}% ${py}%`,
+      transform: z > 1 ? `scale(${z})` : undefined,
+    };
+  };
+
+  const activeSlide = images[index % images.length];
+
   return (
     <div className="relative h-full w-full overflow-hidden">
       {isSlider ? (
-        <div className="relative h-full w-full">
+        <div
+          className="relative h-full w-full overflow-hidden"
+          style={{ borderRadius: radius }}
+        >
           <img
-            src={images[index % images.length].url}
-            alt={images[index % images.length].caption || 'Gallery photo'}
+            src={activeSlide.url}
+            alt={activeSlide.caption || 'Gallery photo'}
             loading="lazy"
-            className="h-full w-full object-cover transition-opacity duration-300"
-            style={{ borderRadius: radius }}
+            className="h-full w-full transition-opacity duration-300"
+            style={getSlideImgStyle(activeSlide)}
           />
-          {images[index % images.length].caption && (
+          {activeSlide.caption && (
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-4 py-3 text-xs text-white">
-              {images[index % images.length].caption}
+              {activeSlide.caption}
             </div>
           )}
           {showArrows && images.length > 1 && (
@@ -324,7 +358,8 @@ function GalleryBlock({
                 src={img.url}
                 alt={img.caption || 'Gallery photo'}
                 loading="lazy"
-                className="w-full object-cover"
+                className="w-full"
+                style={getSlideImgStyle(img)}
               />
             </button>
           ))}
@@ -350,7 +385,8 @@ function GalleryBlock({
                 src={img.url}
                 alt={img.caption || 'Gallery photo'}
                 loading="lazy"
-                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                className="h-full w-full transition-transform duration-300 group-hover:scale-105"
+                style={getSlideImgStyle(img)}
               />
               {img.caption && (
                 <span className="absolute inset-x-0 bottom-0 bg-black/45 px-2 py-1 text-[10px] text-white">
@@ -762,15 +798,25 @@ export function ComponentRenderer({
         </div>
       )}
 
-      {component.type === 'image' && (
-        <img
-          src={String(p.src ?? '')}
-          alt={String(p.alt ?? 'Invitation image')}
-          loading={mode === 'public' ? 'eager' : 'lazy'}
-          className="h-full w-full"
-          style={{ objectFit: s.objectFit, objectPosition: s.objectPosition }}
-        />
-      )}
+      {component.type === 'image' && (() => {
+        const imgZoom = typeof p.imageZoom === 'number' && p.imageZoom > 1 ? p.imageZoom : 1;
+        return (
+          <div className="h-full w-full overflow-hidden">
+            <img
+              src={String(p.src ?? '')}
+              alt={String(p.alt ?? 'Invitation image')}
+              loading={mode === 'public' ? 'eager' : 'lazy'}
+              className="h-full w-full"
+              style={{
+                objectFit: s.objectFit,
+                objectPosition: s.objectPosition,
+                transformOrigin: s.objectPosition || 'center',
+                transform: imgZoom > 1 ? `scale(${imgZoom})` : undefined,
+              }}
+            />
+          </div>
+        );
+      })()}
 
       {component.type === 'video' && (() => {
         const yt = parseYouTubeUrl(String(p.youtubeUrl ?? ''));

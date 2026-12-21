@@ -2,9 +2,11 @@ import { useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Crosshair,
   ImagePlus,
   Loader2,
   RefreshCw,
+  RotateCcw,
   Trash2,
 } from 'lucide-react';
 import { generateId } from '../../core/utils/tokens';
@@ -16,17 +18,23 @@ export interface SlidePhotoItem {
   id: string;
   url: string;
   caption?: string;
+  posX?: number;
+  posY?: number;
+  zoom?: number;
+  fit?: 'cover' | 'contain';
 }
 
 interface MediaSlideManagerProps {
   items: SlidePhotoItem[];
   onChange: (next: SlidePhotoItem[]) => void;
+  onSelectPreviewIndex?: (idx: number) => void;
   label?: string;
 }
 
 export function MediaSlideManager({
   items,
   onChange,
+  onSelectPreviewIndex,
   label = 'Foto Slide',
 }: MediaSlideManagerProps) {
   const { user } = useAuthStore();
@@ -34,6 +42,7 @@ export function MediaSlideManager({
   const addInputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const [replacingId, setReplacingId] = useState<string | null>(null);
+  const [editingFrameId, setEditingFrameId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
   const handleUploadFiles = async (files: FileList | null, replaceTargetId?: string | null) => {
@@ -49,6 +58,10 @@ export function MediaSlideManager({
           id: generateId('slide'),
           url: asset.url,
           caption: '',
+          posX: 50,
+          posY: 50,
+          zoom: 1,
+          fit: 'cover',
         });
       }
       if (uploadedItems.length === 0) return;
@@ -71,6 +84,11 @@ export function MediaSlideManager({
     }
   };
 
+  const updateSlide = (idx: number, patch: Partial<SlidePhotoItem>) => {
+    onChange(items.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
+    onSelectPreviewIndex?.(idx);
+  };
+
   const moveItem = (idx: number, dir: -1 | 1) => {
     const target = idx + dir;
     if (target < 0 || target >= items.length) return;
@@ -78,6 +96,18 @@ export function MediaSlideManager({
     const [moved] = next.splice(idx, 1);
     next.splice(target, 0, moved);
     onChange(next);
+    onSelectPreviewIndex?.(target);
+  };
+
+  const handleFocalPointer = (
+    e: React.PointerEvent<HTMLDivElement>,
+    idx: number
+  ) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = Math.round(Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100)));
+    const y = Math.round(Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100)));
+    updateSlide(idx, { posX: x, posY: y });
   };
 
   return (
@@ -122,81 +152,222 @@ export function MediaSlideManager({
           Belum ada foto. Klik <strong>Upload Foto</strong> untuk menambahkan.
         </div>
       ) : (
-        <div className="max-h-64 space-y-1.5 overflow-y-auto pr-0.5">
-          {items.map((item, idx) => (
-            <div
-              key={item.id || idx}
-              className="flex items-start gap-2 rounded-lg border border-stone-200 bg-white p-1.5"
-            >
-              <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md border border-stone-200 bg-stone-100">
-                <img
-                  src={item.url}
-                  alt={item.caption || `Slide ${idx + 1}`}
-                  className="h-full w-full object-cover"
-                />
-                <span className="absolute bottom-0.5 left-0.5 rounded bg-black/60 px-1 text-[9px] font-bold text-white">
-                  {idx + 1}
-                </span>
-              </div>
+        <div className="max-h-96 space-y-2 overflow-y-auto pr-0.5">
+          {items.map((item, idx) => {
+            const key = item.id || String(idx);
+            const isFrameOpen = editingFrameId === key;
+            const posX = item.posX ?? 50;
+            const posY = item.posY ?? 50;
+            const zoom = item.zoom ?? 1;
+            const fit = item.fit ?? 'cover';
 
-              <div className="min-w-0 flex-1 space-y-1">
-                <input
-                  type="text"
-                  value={item.caption ?? ''}
-                  onChange={(e) =>
-                    onChange(
-                      items.map((it, i) => (i === idx ? { ...it, caption: e.target.value } : it))
-                    )
-                  }
-                  placeholder="Caption foto (opsional)"
-                  className="w-full rounded border border-stone-200 px-1.5 py-0.5 text-[10.5px] text-stone-800 outline-none focus:border-[var(--accent)]"
-                />
-                <div className="flex items-center justify-between gap-1">
+            return (
+              <div
+                key={key}
+                className="space-y-2 rounded-lg border border-stone-200 bg-white p-1.5"
+              >
+                <div className="flex items-start gap-2">
                   <button
                     type="button"
-                    disabled={uploading}
-                    onClick={() => {
-                      setReplacingId(item.id);
-                      replaceInputRef.current?.click();
-                    }}
-                    className="inline-flex items-center gap-1 rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5 text-[10px] font-semibold text-stone-700 hover:bg-stone-100"
+                    onClick={() => onSelectPreviewIndex?.(idx)}
+                    title="Tampilkan slide ini di kanvas"
+                    className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md border border-stone-200 bg-stone-100"
                   >
-                    <RefreshCw className="h-2.5 w-2.5" />
-                    <span>Ganti Foto</span>
+                    <img
+                      src={item.url}
+                      alt={item.caption || `Slide ${idx + 1}`}
+                      className="h-full w-full"
+                      style={{
+                        objectFit: fit,
+                        objectPosition: `${posX}% ${posY}%`,
+                      }}
+                    />
+                    <span className="absolute bottom-0.5 left-0.5 rounded bg-black/60 px-1 text-[9px] font-bold text-white">
+                      {idx + 1}
+                    </span>
                   </button>
 
-                  <div className="flex items-center gap-0.5">
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => moveItem(idx, -1)}
-                      title="Pindah ke atas"
-                      className="rounded p-1 text-stone-500 hover:bg-stone-100 disabled:opacity-30"
-                    >
-                      <ArrowUp className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === items.length - 1}
-                      onClick={() => moveItem(idx, 1)}
-                      title="Pindah ke bawah"
-                      className="rounded p-1 text-stone-500 hover:bg-stone-100 disabled:opacity-30"
-                    >
-                      <ArrowDown className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onChange(items.filter((_, i) => i !== idx))}
-                      title="Hapus foto"
-                      className="rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <input
+                      type="text"
+                      value={item.caption ?? ''}
+                      onChange={(e) => updateSlide(idx, { caption: e.target.value })}
+                      placeholder="Caption foto (opsional)"
+                      className="w-full rounded border border-stone-200 px-1.5 py-0.5 text-[10.5px] text-stone-800 outline-none focus:border-[var(--accent)]"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={uploading}
+                          onClick={() => {
+                            setReplacingId(item.id);
+                            replaceInputRef.current?.click();
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-stone-200 bg-stone-50 px-1.5 py-0.5 text-[10px] font-semibold text-stone-700 hover:bg-stone-100"
+                        >
+                          <RefreshCw className="h-2.5 w-2.5" />
+                          <span>Ganti</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextOpen = isFrameOpen ? null : key;
+                            setEditingFrameId(nextOpen);
+                            if (nextOpen) onSelectPreviewIndex?.(idx);
+                          }}
+                          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold transition ${
+                            isFrameOpen
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                              : 'border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
+                          }`}
+                        >
+                          <Crosshair className="h-2.5 w-2.5" />
+                          <span>Posisi</span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveItem(idx, -1)}
+                          title="Pindah ke atas"
+                          className="rounded p-1 text-stone-500 hover:bg-stone-100 disabled:opacity-30"
+                        >
+                          <ArrowUp className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === items.length - 1}
+                          onClick={() => moveItem(idx, 1)}
+                          title="Pindah ke bawah"
+                          className="rounded p-1 text-stone-500 hover:bg-stone-100 disabled:opacity-30"
+                        >
+                          <ArrowDown className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onChange(items.filter((_, i) => i !== idx))}
+                          title="Hapus foto"
+                          className="rounded p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
+
+                {/* Interactive Photo Framing / Position & Zoom Drawer */}
+                {isFrameOpen && (
+                  <div className="space-y-2 border-t border-stone-100 pt-2">
+                    <div className="flex items-center justify-between text-[10px] text-stone-500">
+                      <span className="font-semibold text-stone-700">
+                        Geser titik fokus foto (drag di gambar):
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateSlide(idx, { posX: 50, posY: 50, zoom: 1, fit: 'cover' })
+                        }
+                        className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold text-stone-500 hover:text-[var(--accent-text)]"
+                      >
+                        <RotateCcw className="h-2.5 w-2.5" />
+                        <span>Reset</span>
+                      </button>
+                    </div>
+
+                    {/* Visual Focal-Point Pad */}
+                    <div
+                      onPointerDown={(e) => {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        handleFocalPointer(e, idx);
+                      }}
+                      onPointerMove={(e) => {
+                        if (e.buttons !== 1) return;
+                        handleFocalPointer(e, idx);
+                      }}
+                      className="relative h-24 w-full cursor-crosshair select-none overflow-hidden rounded-lg border border-stone-200 bg-stone-100"
+                      style={{ touchAction: 'none' }}
+                    >
+                      <img
+                        src={item.url}
+                        alt=""
+                        draggable={false}
+                        className="pointer-events-none h-full w-full object-contain opacity-90"
+                      />
+                      <div
+                        className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[var(--accent)] shadow-md"
+                        style={{ left: `${posX}%`, top: `${posY}%` }}
+                      />
+                    </div>
+
+                    {/* Quick Vertical Presets & Fit Mode */}
+                    <div className="grid grid-cols-5 gap-1 text-[9.5px] font-semibold">
+                      {[
+                        { label: 'Atas', patch: { posY: 12, fit: 'cover' as const } },
+                        { label: 'Tengah', patch: { posY: 50, fit: 'cover' as const } },
+                        { label: 'Bawah', patch: { posY: 88, fit: 'cover' as const } },
+                        { label: 'Penuh', patch: { fit: 'cover' as const } },
+                        { label: 'Utuh', patch: { fit: 'contain' as const, zoom: 1 } },
+                      ].map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => updateSlide(idx, preset.patch)}
+                          className="rounded border border-stone-200 bg-stone-50 py-1 text-stone-700 hover:border-[var(--accent)] hover:text-[var(--accent-text)]"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Fine X, Y, Zoom Sliders */}
+                    <div className="space-y-1 text-[10px] text-stone-600">
+                      <label className="flex items-center gap-2">
+                        <span className="w-12 shrink-0">Kiri-Kanan</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={posX}
+                          onChange={(e) => updateSlide(idx, { posX: Number(e.target.value) })}
+                          className="flex-1 accent-[var(--accent)]"
+                        />
+                        <span className="w-8 text-right font-mono">{posX}%</span>
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <span className="w-12 shrink-0">Atas-Bawah</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={posY}
+                          onChange={(e) => updateSlide(idx, { posY: Number(e.target.value) })}
+                          className="flex-1 accent-[var(--accent)]"
+                        />
+                        <span className="w-8 text-right font-mono">{posY}%</span>
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <span className="w-12 shrink-0">Zoom</span>
+                        <input
+                          type="range"
+                          min={1}
+                          max={2.5}
+                          step={0.05}
+                          value={zoom}
+                          onChange={(e) => updateSlide(idx, { zoom: Number(e.target.value) })}
+                          className="flex-1 accent-[var(--accent)]"
+                        />
+                        <span className="w-8 text-right font-mono">{Math.round(zoom * 100)}%</span>
+                      </label>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

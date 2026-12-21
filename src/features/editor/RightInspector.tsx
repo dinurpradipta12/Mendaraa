@@ -1003,6 +1003,81 @@ export function InspectorContent() {
                         <option value="diamond">Diamond</option>
                       </select>
                     </div>
+
+                    {/* Photo Position & Zoom Framing for single Image layer */}
+                    {(() => {
+                      const posStr = (s.objectPosition || '50% 50%').trim();
+                      const parts = posStr.split(/\s+/);
+                      const parseAxis = (tok: string | undefined, fallback: number) => {
+                        if (!tok) return fallback;
+                        if (tok === 'left' || tok === 'top') return 0;
+                        if (tok === 'center') return 50;
+                        if (tok === 'right' || tok === 'bottom') return 100;
+                        const n = Number.parseFloat(tok);
+                        return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : fallback;
+                      };
+                      const posX = parseAxis(parts[0], 50);
+                      const posY = parseAxis(parts[1] ?? parts[0], 50);
+                      const imgZoom = typeof p.imageZoom === 'number' ? p.imageZoom : 1;
+                      return (
+                        <div className="space-y-1.5 rounded-xl border border-stone-200 bg-stone-50/70 p-2 text-[10px] text-stone-600">
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-stone-700">Posisi &amp; Zoom Isi Foto</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateStyle({ objectPosition: '50% 50%' });
+                                updateProp('imageZoom', 1);
+                              }}
+                              className="text-[9.5px] font-semibold text-stone-500 hover:text-[var(--accent-text)]"
+                            >
+                              Reset
+                            </button>
+                          </div>
+                          <label className="flex items-center gap-2">
+                            <span className="w-14 shrink-0">Kiri-Kanan</span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={posX}
+                              onChange={(e) =>
+                                updateStyle({ objectPosition: `${e.target.value}% ${posY}%` })
+                              }
+                              className="flex-1 accent-[var(--accent)]"
+                            />
+                            <span className="w-8 text-right font-mono">{posX}%</span>
+                          </label>
+                          <label className="flex items-center gap-2">
+                            <span className="w-14 shrink-0">Atas-Bawah</span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={posY}
+                              onChange={(e) =>
+                                updateStyle({ objectPosition: `${posX}% ${e.target.value}%` })
+                              }
+                              className="flex-1 accent-[var(--accent)]"
+                            />
+                            <span className="w-8 text-right font-mono">{posY}%</span>
+                          </label>
+                          <label className="flex items-center gap-2">
+                            <span className="w-14 shrink-0">Zoom</span>
+                            <input
+                              type="range"
+                              min={1}
+                              max={2.5}
+                              step={0.05}
+                              value={imgZoom}
+                              onChange={(e) => updateProp('imageZoom', Number(e.target.value))}
+                              className="flex-1 accent-[var(--accent)]"
+                            />
+                            <span className="w-8 text-right font-mono">{Math.round(imgZoom * 100)}%</span>
+                          </label>
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               })()}
@@ -1198,6 +1273,7 @@ export function InspectorContent() {
                     label="Foto Slider"
                     items={Array.isArray(p.slides) ? (p.slides as SlidePhotoItem[]) : []}
                     onChange={(next) => updateProp('slides', next)}
+                    onSelectPreviewIndex={(idx) => updateProp('editorPreviewIndex', idx)}
                   />
                   <label className="flex items-center justify-between text-[11px]">
                     <span>Autoplay</span>
