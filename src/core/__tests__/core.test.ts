@@ -78,6 +78,12 @@ describe('Document Schema, Components & Templates', () => {
         groupName: 'Family',
       })
     ).toBe('Dear Budi Santoso, welcome (Family)!');
+    expect(
+      interpolateGuestText('DEAR {{GUEST_NAME}} — {{guest_name}} ({{guest_group}})', {
+        displayName: 'Dinur & Amalia',
+        groupName: 'Family',
+      })
+    ).toBe('DEAR Dinur & Amalia — Dinur & Amalia (Family)');
   });
 });
 

@@ -274,10 +274,10 @@ export function interpolateGuestText(
   const fullName = guest?.fullName || displayName;
   const groupName = guest?.groupName || 'Guest';
   return text
-    .replace(/\{\{\s*guest\.displayName\s*\}\}/gi, displayName)
-    .replace(/\{\{\s*guest\.name\s*\}\}/gi, displayName)
-    .replace(/\{\{\s*guest\.fullName\s*\}\}/gi, fullName)
-    .replace(/\{\{\s*guest\.group\s*\}\}/gi, groupName);
+    .replace(/\{\{\s*guest[._]display[_-]?name\s*\}\}/gi, displayName)
+    .replace(/\{\{\s*guest[._]full[_-]?name\s*\}\}/gi, fullName)
+    .replace(/\{\{\s*(?:guest[._]?name|nama[._]?tamu|tamu|guest)\s*\}\}/gi, displayName)
+    .replace(/\{\{\s*(?:guest[._]?group|grup[._]?tamu)\s*\}\}/gi, groupName);
 }
 
 export function createComponent(
