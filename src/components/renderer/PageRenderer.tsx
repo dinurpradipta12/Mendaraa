@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import type {
   Breakpoint,
   InvitationPage,
@@ -50,9 +51,51 @@ export function PageRenderer({
   onOpenCover,
   onSubmitRsvp,
 }: PageRendererProps) {
+  const sectionRef = useRef<HTMLElement>(null);
+  const [pageInView, setPageInView] = useState(false);
   const dims = page.canvas[breakpoint];
   const bg = page.background;
   const contentBounds = getPageContentBounds(page);
+
+  useEffect(() => {
+    const node = sectionRef.current;
+    if (!node) return;
+    if (
+      typeof IntersectionObserver === 'undefined' ||
+      (typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+    ) {
+      setPageInView(true);
+      return;
+    }
+
+    // Find nearest vertical scroll container (for Editor Preview / Modal) or fall back to window viewport
+    let scrollRoot: Element | null = null;
+    let parent = node.parentElement;
+    while (parent) {
+      const ovY = window.getComputedStyle(parent).overflowY;
+      if (ovY === 'auto' || ovY === 'scroll') {
+        scrollRoot = parent;
+        break;
+      }
+      parent = parent.parentElement;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setPageInView(true);
+            observer.disconnect();
+            break;
+          }
+        }
+      },
+      { root: scrollRoot, threshold: 0.12 }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [page.id]);
 
   const sorted = [...page.components]
     .filter((c) => !c.hidden)
@@ -97,6 +140,7 @@ export function PageRenderer({
 
   return (
     <section
+      ref={sectionRef}
       aria-label={page.name}
       className={`relative flex items-center justify-center overflow-hidden ${seamless ? '' : 'shadow-sm'}`}
       style={{
@@ -161,6 +205,7 @@ export function PageRenderer({
             guest={guest}
             rsvpWishes={rsvpWishes}
             pageIndex={page.order}
+            pageInView={pageInView}
             onNavigatePage={onNavigatePage}
             onOpenCover={onOpenCover}
             onSubmitRsvp={onSubmitRsvp}
@@ -213,6 +258,7 @@ export function PageRenderer({
                   guest={guest}
                   rsvpWishes={rsvpWishes}
                   pageIndex={page.order}
+                  pageInView={pageInView}
                   rotation={frame.rotation}
                   onNavigatePage={onNavigatePage}
                   onOpenCover={onOpenCover}

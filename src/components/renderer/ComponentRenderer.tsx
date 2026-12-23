@@ -68,6 +68,8 @@ interface ComponentRendererProps {
   rsvpWishes?: PublicRsvpWish[];
   animationPlayKey?: number;
   pageIndex?: number;
+  /** True once the page has scrolled into the viewport (triggers entrance & scroll animations). */
+  pageInView?: boolean;
   /** Applied inside the animation wrapper so linear animations (Slide Up, etc.) stay screen-aligned. */
   rotation?: number;
   /** When an ancestor (editor transform box) already applies rotation, compensate slide vectors in screen space. */
@@ -857,6 +859,7 @@ export function ComponentRenderer({
   rsvpWishes,
   animationPlayKey = 0,
   pageIndex = 0,
+  pageInView = true,
   rotation = 0,
   parentRotation = 0,
   onNavigatePage,
@@ -865,16 +868,23 @@ export function ComponentRenderer({
 }: ComponentRendererProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const interactive = mode !== 'editor';
+  const hasWaitingEntrance =
+    mode !== 'editor' &&
+    !pageInView &&
+    component.animations.some(
+      (a) => a.preset !== 'none' && (a.trigger === 'entrance' || a.trigger === 'scroll')
+    );
 
-  // Execute entrance & loop animations via WAAPI while respecting prefers-reduced-motion.
+  // Execute entrance, scroll & loop animations via WAAPI once the page scrolls into view.
   // In editor mode, keep all layers immediately visible until the user explicitly triggers Play.
   useEffect(() => {
     const el = containerRef.current;
     if (!el || component.animations.length === 0) return;
     if (mode === 'editor' && animationPlayKey === 0) return;
+    if (mode !== 'editor' && !pageInView) return;
     const running: Animation[] = [];
     for (const anim of component.animations) {
-      if (anim.trigger === 'entrance' || anim.trigger === 'loop') {
+      if (anim.trigger === 'entrance' || anim.trigger === 'scroll' || anim.trigger === 'loop') {
         const a = playComponentAnimation(el, anim, parentRotation);
         if (a) running.push(a);
       }
@@ -882,7 +892,7 @@ export function ComponentRenderer({
     return () => {
       running.forEach((a) => a.cancel());
     };
-  }, [component.animations, animationPlayKey, mode, parentRotation]);
+  }, [component.animations, animationPlayKey, mode, pageInView, parentRotation]);
 
   const handleTrigger = (trigger: 'hover' | 'click') => {
     const el = containerRef.current;
@@ -942,7 +952,7 @@ export function ComponentRenderer({
     borderRadius: isShape ? undefined : `${s.borderRadius}px`,
     boxShadow: isShape ? undefined : s.boxShadow || undefined,
     textShadow: s.textShadow || undefined,
-    opacity: s.opacity,
+    opacity: hasWaitingEntrance ? 0 : s.opacity,
     filter: !isShape && blurVal > 0 ? `blur(${blurVal}px)` : undefined,
     backdropFilter: !isShape && backdropBlurVal > 0 ? `blur(${backdropBlurVal}px)` : undefined,
     mixBlendMode: s.blendMode && s.blendMode !== 'normal' ? s.blendMode : undefined,
