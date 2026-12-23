@@ -510,6 +510,7 @@ function GalleryBlock({
 function RsvpBlock({
   props,
   theme,
+  textColor,
   guest,
   mode,
   wishes = [],
@@ -517,6 +518,7 @@ function RsvpBlock({
 }: {
   props: Record<string, unknown>;
   theme: ThemeConfig;
+  textColor?: string;
   guest?: GuestContextInfo | null;
   mode: 'editor' | 'preview' | 'public';
   wishes?: PublicRsvpWish[];
@@ -542,6 +544,29 @@ function RsvpBlock({
   const customQuestion = String(props.customQuestion ?? '');
   const showWishes = props.showWishes !== false;
   const wishesHeading = String(props.wishesHeading ?? 'Ucapan & Doa').trim() || 'Ucapan & Doa';
+  const btnColor =
+    typeof props.buttonColor === 'string' && props.buttonColor.trim()
+      ? props.buttonColor
+      : theme.primaryColor;
+  const btnTextColor =
+    typeof props.buttonTextColor === 'string' && props.buttonTextColor.trim()
+      ? props.buttonTextColor
+      : '#ffffff';
+  const resolvedTextColor = textColor || theme.textColor;
+  const headingColor =
+    typeof props.headingColor === 'string' && props.headingColor.trim()
+      ? props.headingColor
+      : resolvedTextColor;
+
+  const namePlaceholder = String(props.namePlaceholder ?? 'Your full name') || 'Your full name';
+  const attendingLabel = String(props.attendingLabel ?? 'Attending') || 'Attending';
+  const maybeLabel = String(props.maybeLabel ?? 'Maybe') || 'Maybe';
+  const unableLabel = String(props.unableLabel ?? 'Unable') || 'Unable';
+  const guestCountLabel = String(props.guestCountLabel ?? 'Number of guests') || 'Number of guests';
+  const messagePlaceholder =
+    String(props.messagePlaceholder ?? 'Write a warm wish or note...') ||
+    'Write a warm wish or note...';
+  const submitLabel = String(props.submitLabel ?? 'Send RSVP') || 'Send RSVP';
 
   // Merge live wishes from server/parent with local optimistic wishes (deduplicated)
   const mergedWishes: PublicRsvpWish[] = [];
@@ -596,38 +621,38 @@ function RsvpBlock({
   };
 
   const attendanceLabel = (status: PublicRsvpWish['attendance']) =>
-    status === 'attending' ? 'Hadir' : status === 'maybe' ? 'Mungkin' : 'Berhalangan';
+    status === 'attending' ? attendingLabel : status === 'maybe' ? maybeLabel : unableLabel;
 
   return (
     <div id="rsvp" className="flex h-full w-full flex-col overflow-y-auto text-left">
       <div className="shrink-0">
         <h3
           className="text-lg font-semibold"
-          style={{ fontFamily: theme.headingFont, color: theme.textColor }}
+          style={{ fontFamily: theme.headingFont, color: headingColor }}
         >
           {String(props.heading ?? 'Kindly Reply (RSVP)')}
         </h3>
         {Boolean(props.subheading) && (
-          <p className="mt-0.5 text-xs opacity-70">{String(props.subheading)}</p>
+          <p className="mt-0.5 text-xs opacity-75">{String(props.subheading)}</p>
         )}
       </div>
 
       {submitted ? (
         <div
           className="mt-3 shrink-0 rounded-xl p-4 text-center"
-          style={{ backgroundColor: `${theme.secondaryColor}44` }}
+          style={{ backgroundColor: `${btnColor}18` }}
         >
-          <p className="text-sm font-semibold">Thank you, {name}!</p>
+          <p className="text-sm font-semibold">Terima kasih, {name}!</p>
           <p className="mt-1 text-xs opacity-75">
-            Your RSVP ({attendance.replace('_', ' ')}) has been recorded.
+            Konfirmasi ({attendanceLabel(attendance)}) telah tersimpan.
           </p>
           <button
             type="button"
             onClick={() => setSubmitted(false)}
             className="mt-3 text-xs font-medium underline"
-            style={{ color: theme.primaryColor }}
+            style={{ color: btnColor }}
           >
-            Update response
+            Ubah jawaban
           </button>
         </div>
       ) : (
@@ -636,7 +661,7 @@ function RsvpBlock({
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Your full name"
+            placeholder={namePlaceholder}
             disabled={mode === 'editor'}
             className="w-full rounded-lg border border-stone-200 bg-white/90 px-3 py-1.5 text-xs text-stone-900 outline-none focus:border-stone-400"
           />
@@ -644,9 +669,9 @@ function RsvpBlock({
           <div className="grid grid-cols-3 gap-1.5">
             {(
               [
-                ['attending', 'Attending'],
-                ['maybe', 'Maybe'],
-                ['not_attending', 'Unable'],
+                ['attending', attendingLabel],
+                ['maybe', maybeLabel],
+                ['not_attending', unableLabel],
               ] as const
             ).map(([val, label]) => (
               <button
@@ -656,9 +681,9 @@ function RsvpBlock({
                 onClick={() => setAttendance(val)}
                 className="rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors"
                 style={{
-                  borderColor: attendance === val ? theme.primaryColor : theme.secondaryColor,
-                  backgroundColor: attendance === val ? theme.primaryColor : 'transparent',
-                  color: attendance === val ? '#ffffff' : theme.textColor,
+                  borderColor: attendance === val ? btnColor : `${btnColor}44`,
+                  backgroundColor: attendance === val ? btnColor : 'transparent',
+                  color: attendance === val ? btnTextColor : resolvedTextColor,
                 }}
               >
                 {label}
@@ -668,7 +693,7 @@ function RsvpBlock({
 
           {attendance !== 'not_attending' && (
             <label className="flex items-center justify-between text-xs">
-              <span className="opacity-75">Number of guests</span>
+              <span className="opacity-75">{guestCountLabel}</span>
               <select
                 value={guestCount}
                 disabled={mode === 'editor'}
@@ -677,7 +702,7 @@ function RsvpBlock({
               >
                 {Array.from({ length: Math.max(1, maxGuests) }, (_, i) => i + 1).map((n) => (
                   <option key={n} value={n}>
-                    {n} {n === 1 ? 'Guest' : 'Guests'}
+                    {n} {n === 1 ? 'Tamu' : 'Tamu'}
                   </option>
                 ))}
               </select>
@@ -701,7 +726,7 @@ function RsvpBlock({
               value={message}
               disabled={mode === 'editor'}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="Write a warm wish or note..."
+              placeholder={messagePlaceholder}
               className="w-full resize-none rounded-lg border border-stone-200 bg-white/90 px-3 py-1.5 text-xs text-stone-900 outline-none"
             />
           )}
@@ -711,10 +736,10 @@ function RsvpBlock({
           <button
             type="submit"
             disabled={submitting || mode === 'editor'}
-            className="w-full rounded-lg py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
-            style={{ backgroundColor: theme.primaryColor }}
+            className="w-full rounded-lg py-2 text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-75"
+            style={{ backgroundColor: btnColor, color: btnTextColor }}
           >
-            {submitting ? 'Sending...' : 'Send RSVP'}
+            {submitting ? 'Mengirim...' : submitLabel}
           </button>
         </form>
       )}
@@ -723,10 +748,10 @@ function RsvpBlock({
       {showWishes && (
         <div
           className="mt-3.5 border-t pt-3"
-          style={{ borderColor: `${theme.secondaryColor}99` }}
+          style={{ borderColor: `${btnColor}33` }}
         >
           <div className="mb-2 flex items-center justify-between text-[11px] font-semibold">
-            <span style={{ color: theme.textColor }}>{wishesHeading}</span>
+            <span style={{ color: headingColor }}>{wishesHeading}</span>
             <span className="opacity-60">{mergedWishes.length}</span>
           </div>
           {mergedWishes.length === 0 ? (
@@ -742,19 +767,19 @@ function RsvpBlock({
                   key={w.id}
                   className="rounded-lg border px-2.5 py-2 text-[11px]"
                   style={{
-                    borderColor: `${theme.secondaryColor}88`,
+                    borderColor: `${btnColor}2e`,
                     backgroundColor: `${theme.surfaceColor}cc`,
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-semibold" style={{ color: theme.textColor }}>
+                    <span className="truncate font-semibold" style={{ color: resolvedTextColor }}>
                       {w.respondentName}
                     </span>
                     <span
                       className="shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium"
                       style={{
-                        backgroundColor: `${theme.primaryColor}1a`,
-                        color: theme.primaryColor,
+                        backgroundColor: `${btnColor}1a`,
+                        color: btnColor,
                       }}
                     >
                       {attendanceLabel(w.attendance)}
@@ -1420,6 +1445,7 @@ export function ComponentRenderer({
         <RsvpBlock
           props={p}
           theme={theme}
+          textColor={s.color}
           guest={guest}
           mode={mode}
           wishes={rsvpWishes}

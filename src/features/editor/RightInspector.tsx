@@ -1347,28 +1347,208 @@ export function InspectorContent() {
               )}
 
               {selected.type === 'rsvp' && (
-                <div className="space-y-2">
-                  <input
-                    type="text"
-                    value={String(p.heading ?? '')}
-                    onChange={(e) => updateProp('heading', e.target.value)}
-                    placeholder="RSVP Heading"
-                    className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
-                  />
-                  <input
-                    type="text"
-                    value={String(p.subheading ?? '')}
-                    onChange={(e) => updateProp('subheading', e.target.value)}
-                    placeholder="Subheading (optional)"
-                    className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
-                  />
-                  <input
-                    type="text"
-                    value={String(p.customQuestion ?? '')}
-                    onChange={(e) => updateProp('customQuestion', e.target.value)}
-                    placeholder="Custom question (optional)"
-                    className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
-                  />
+                <div className="space-y-2.5">
+                  {/* Quick Language Preset */}
+                  <div className="flex items-center justify-between gap-1.5 rounded-lg bg-stone-50 p-1.5 ring-1 ring-stone-200/80">
+                    <span className="pl-1 text-[10px] font-semibold text-stone-500">Preset Bahasa</span>
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateComponent(
+                            selected.id,
+                            (c) => ({
+                              ...c,
+                              props: {
+                                ...c.props,
+                                heading: 'Konfirmasi Kehadiran (RSVP)',
+                                subheading: 'Mohon konfirmasi kehadiran Anda.',
+                                namePlaceholder: 'Nama lengkap Anda',
+                                attendingLabel: 'Hadir',
+                                maybeLabel: 'Mungkin',
+                                unableLabel: 'Berhalangan',
+                                guestCountLabel: 'Jumlah tamu',
+                                customQuestion: '',
+                                messagePlaceholder: 'Tulis ucapan & doa terbaik...',
+                                submitLabel: 'Kirim Konfirmasi',
+                                wishesHeading: 'Ucapan & Doa',
+                              },
+                            }),
+                            true
+                          )
+                        }
+                        className="rounded-md bg-white px-2 py-1 text-[10px] font-semibold text-stone-700 ring-1 ring-stone-200 hover:bg-orange-50 hover:text-[#f05a1f]"
+                      >
+                        Indonesia
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateComponent(
+                            selected.id,
+                            (c) => ({
+                              ...c,
+                              props: {
+                                ...c.props,
+                                heading: 'Kindly Reply (RSVP)',
+                                subheading: 'Please confirm your attendance.',
+                                namePlaceholder: 'Your full name',
+                                attendingLabel: 'Attending',
+                                maybeLabel: 'Maybe',
+                                unableLabel: 'Unable',
+                                guestCountLabel: 'Number of guests',
+                                messagePlaceholder: 'Write a warm wish or note...',
+                                submitLabel: 'Send RSVP',
+                                wishesHeading: 'Wishes & Prayers',
+                              },
+                            }),
+                            true
+                          )
+                        }
+                        className="rounded-md bg-white px-2 py-1 text-[10px] font-semibold text-stone-700 ring-1 ring-stone-200 hover:bg-orange-50 hover:text-[#f05a1f]"
+                      >
+                        English
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Button & Accent Colors */}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <label className="text-[10px] font-medium text-stone-600">
+                      Warna Tombol
+                      <input
+                        type="color"
+                        value={String(p.buttonColor ?? document.theme.primaryColor ?? '#8b6f47')}
+                        onChange={(e) => updateProp('buttonColor', e.target.value)}
+                        className="mt-0.5 block h-7 w-full cursor-pointer rounded border border-stone-200 bg-white p-0.5"
+                      />
+                    </label>
+                    <label className="text-[10px] font-medium text-stone-600">
+                      Teks Tombol
+                      <input
+                        type="color"
+                        value={String(p.buttonTextColor ?? '#ffffff')}
+                        onChange={(e) => updateProp('buttonTextColor', e.target.value)}
+                        className="mt-0.5 block h-7 w-full cursor-pointer rounded border border-stone-200 bg-white p-0.5"
+                      />
+                    </label>
+                    <label className="text-[10px] font-medium text-stone-600">
+                      Warna Judul
+                      <input
+                        type="color"
+                        value={String(p.headingColor ?? s.color ?? document.theme.textColor ?? '#292524')}
+                        onChange={(e) => updateProp('headingColor', e.target.value)}
+                        className="mt-0.5 block h-7 w-full cursor-pointer rounded border border-stone-200 bg-white p-0.5"
+                      />
+                    </label>
+                  </div>
+
+                  {/* Heading & Subheading */}
+                  <label className="block text-[10px] font-medium text-stone-500">
+                    Judul Form
+                    <input
+                      type="text"
+                      value={String(p.heading ?? '')}
+                      onChange={(e) => updateProp('heading', e.target.value)}
+                      placeholder="Konfirmasi Kehadiran (RSVP)"
+                      className="mt-0.5 w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs text-stone-900"
+                    />
+                  </label>
+                  <label className="block text-[10px] font-medium text-stone-500">
+                    Subjudul
+                    <input
+                      type="text"
+                      value={String(p.subheading ?? '')}
+                      onChange={(e) => updateProp('subheading', e.target.value)}
+                      placeholder="Mohon konfirmasi kehadiran sebelum..."
+                      className="mt-0.5 w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs text-stone-900"
+                    />
+                  </label>
+
+                  {/* Attendance button labels */}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <label className="text-[10px] font-medium text-stone-500">
+                      Opsi 1
+                      <input
+                        type="text"
+                        value={String(p.attendingLabel ?? 'Attending')}
+                        onChange={(e) => updateProp('attendingLabel', e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-stone-200 px-1.5 py-1 text-[11px] text-stone-900"
+                      />
+                    </label>
+                    <label className="text-[10px] font-medium text-stone-500">
+                      Opsi 2
+                      <input
+                        type="text"
+                        value={String(p.maybeLabel ?? 'Maybe')}
+                        onChange={(e) => updateProp('maybeLabel', e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-stone-200 px-1.5 py-1 text-[11px] text-stone-900"
+                      />
+                    </label>
+                    <label className="text-[10px] font-medium text-stone-500">
+                      Opsi 3
+                      <input
+                        type="text"
+                        value={String(p.unableLabel ?? 'Unable')}
+                        onChange={(e) => updateProp('unableLabel', e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-stone-200 px-1.5 py-1 text-[11px] text-stone-900"
+                      />
+                    </label>
+                  </div>
+
+                  {/* Field labels & placeholders */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <label className="text-[10px] font-medium text-stone-500">
+                      Placeholder Nama
+                      <input
+                        type="text"
+                        value={String(p.namePlaceholder ?? 'Your full name')}
+                        onChange={(e) => updateProp('namePlaceholder', e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-stone-200 px-2 py-1 text-[11px] text-stone-900"
+                      />
+                    </label>
+                    <label className="text-[10px] font-medium text-stone-500">
+                      Label Jumlah Tamu
+                      <input
+                        type="text"
+                        value={String(p.guestCountLabel ?? 'Number of guests')}
+                        onChange={(e) => updateProp('guestCountLabel', e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-stone-200 px-2 py-1 text-[11px] text-stone-900"
+                      />
+                    </label>
+                  </div>
+
+                  <label className="block text-[10px] font-medium text-stone-500">
+                    Pertanyaan Tambahan (kosongkan untuk sembunyikan)
+                    <input
+                      type="text"
+                      value={String(p.customQuestion ?? '')}
+                      onChange={(e) => updateProp('customQuestion', e.target.value)}
+                      placeholder="Kosongkan jika tidak perlu"
+                      className="mt-0.5 w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs text-stone-900"
+                    />
+                  </label>
+
+                  <label className="block text-[10px] font-medium text-stone-500">
+                    Placeholder Ucapan
+                    <input
+                      type="text"
+                      value={String(p.messagePlaceholder ?? 'Write a warm wish or note...')}
+                      onChange={(e) => updateProp('messagePlaceholder', e.target.value)}
+                      className="mt-0.5 w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs text-stone-900"
+                    />
+                  </label>
+
+                  <label className="block text-[10px] font-medium text-stone-500">
+                    Teks Tombol Kirim
+                    <input
+                      type="text"
+                      value={String(p.submitLabel ?? 'Send RSVP')}
+                      onChange={(e) => updateProp('submitLabel', e.target.value)}
+                      className="mt-0.5 w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs text-stone-900"
+                    />
+                  </label>
+
                   <label className="flex items-center justify-between pt-1 text-[11px] text-stone-700">
                     <span>Tampilkan Ucapan / Komentar Tamu</span>
                     <input
