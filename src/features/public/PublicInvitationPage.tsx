@@ -264,6 +264,8 @@ export function PublicInvitationPage() {
           >
             {contentPages.map((page, idx) => {
               const actualPageIdx = idx + contentPageOffset;
+              const pageDims = page.canvas[effectiveBreakpoint];
+              const pageScale = fallbackStageWidth / Math.max(1, pageDims.width);
               const transClass =
                 page.transition !== 'none' ? `page-transition-${page.transition}` : '';
               const transStyle = {
@@ -283,7 +285,7 @@ export function PublicInvitationPage() {
                     theme={doc.theme}
                     breakpoint={effectiveBreakpoint}
                     mode="public"
-                    viewportSize={renderViewportSize}
+                    scale={pageScale}
                     seamless
                     guest={guest}
                     rsvpWishes={rsvpWishes}

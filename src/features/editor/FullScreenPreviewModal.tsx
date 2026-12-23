@@ -469,6 +469,7 @@ export function FullScreenPreviewModal({
               {(coverOpened || !hasCoverGate) &&
                 contentPages.map((page, idx) => {
                   const actualIdx = idx + contentPageOffset;
+                  const pageScale = targetViewportW / Math.max(1, page.canvas[effectiveBp].width);
                   return (
                     <div
                       key={page.id}
@@ -476,7 +477,6 @@ export function FullScreenPreviewModal({
                       className={`shrink-0 ${idx > 0 ? '-mt-px' : ''}`}
                       style={{
                         width: targetViewportW,
-                        height: targetViewportH,
                         scrollSnapAlign: 'start',
                       }}
                     >
@@ -485,7 +485,7 @@ export function FullScreenPreviewModal({
                         theme={doc.theme}
                         breakpoint={effectiveBp}
                         mode="preview"
-                        viewportSize={{ width: targetViewportW, height: targetViewportH }}
+                        scale={pageScale}
                         seamless
                         onNavigatePage={handleNavigatePage}
                         guest={{

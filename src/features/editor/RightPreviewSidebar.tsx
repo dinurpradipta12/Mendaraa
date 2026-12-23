@@ -488,7 +488,7 @@ export function RightPreviewSidebar({
                   theme={document.theme}
                   breakpoint={preset.breakpoint}
                   mode="preview"
-                  viewportSize={{ width: viewportW, height: viewportH }}
+                  scale={viewportW / Math.max(1, page.canvas[preset.breakpoint].width)}
                   seamless
                   guest={{ displayName: 'Budi Santoso', groupName: 'Family' }}
                   onNavigatePage={(targetIdx) => {
