@@ -300,6 +300,15 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={handleDownloadTemplate}
+            title="Download file contoh CSV untuk diisi daftar nama tamu"
+            className="inv-btn-secondary inline-flex h-10 items-center gap-1.5 px-4 text-xs"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Template CSV</span>
+          </button>
+          <button
+            type="button"
             onClick={handleExportCsv}
             disabled={guests.length === 0}
             className="inv-btn-secondary h-10 px-4 text-xs disabled:opacity-45"
@@ -450,7 +459,32 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
                 {filteredGuests.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-10 text-center text-stone-400">
-                      No guests yet. Add guests manually or import a CSV spreadsheet.
+                      <div>
+                        Belum ada daftar tamu. Tambahkan tamu secara manual atau unduh template CSV
+                        untuk diisi daftar nama tamu.
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleDownloadTemplate}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Download Template CSV</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setParsedCsv(null);
+                            setImportSummary(null);
+                            setCsvOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-text)] transition hover:bg-[var(--accent)] hover:text-white"
+                        >
+                          <Upload className="h-3.5 w-3.5" />
+                          <span>Import CSV</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ) : (
