@@ -25,6 +25,7 @@ import { useAuthStore } from '../../services/authStore';
 import { useEditorStore } from './editorStore';
 import { FontPickerModal, type SyncedFontItem } from './FontPickerModal';
 import { MediaSlideManager, type SlidePhotoItem } from './MediaSlideManager';
+import { MapSettingsPanel } from './MapSettingsPanel';
 
 type FadeMaskDirection = 'to top' | 'to bottom' | 'to right' | 'to left' | 'edges' | 'vignette';
 
@@ -1330,6 +1331,19 @@ export function InspectorContent() {
                     />
                   </label>
                 </div>
+              )}
+
+              {selected.type === 'map' && (
+                <MapSettingsPanel
+                  props={p}
+                  onUpdateProps={(patch) =>
+                    updateComponent(
+                      selected.id,
+                      (c) => ({ ...c, props: { ...c.props, ...patch } }),
+                      true
+                    )
+                  }
+                />
               )}
 
               {selected.type === 'rsvp' && (

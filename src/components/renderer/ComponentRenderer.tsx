@@ -1260,38 +1260,51 @@ export function ComponentRenderer({
       )}
 
       {component.type === 'map' && (() => {
-        const lat = Number(p.latitude ?? -8.5069);
-        const lng = Number(p.longitude ?? 115.2625);
-        const mapsUrl = String(p.mapsUrl ?? `https://maps.google.com/?q=${lat},${lng}`);
-        const bbox = `${lng - 0.01},${lat - 0.01},${lng + 0.01},${lat + 0.01}`;
+        const lat = Number.isFinite(Number(p.latitude)) ? Number(p.latitude) : -8.5069;
+        const lng = Number.isFinite(Number(p.longitude)) ? Number(p.longitude) : 115.2625;
+        const zoom = Math.max(10, Math.min(19, Number.isFinite(Number(p.zoom)) ? Number(p.zoom) : 15));
+        const mapsUrl = String(p.mapsUrl || `https://maps.google.com/?q=${lat},${lng}`);
+        const mapProvider = p.mapProvider === 'osm' ? 'osm' : 'google';
+        const showFooter = p.showFooter !== false;
+        const buttonLabel = String(p.buttonLabel ?? 'Directions').trim() || 'Directions';
+        const buttonColor = typeof p.buttonColor === 'string' && p.buttonColor ? p.buttonColor : theme.primaryColor;
+        const delta = Math.max(0.002, 0.01 * Math.pow(2, 15 - zoom));
+        const bbox = `${lng - delta},${lat - delta},${lng + delta},${lat + delta}`;
+        const embedSrc =
+          mapProvider === 'osm'
+            ? `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat},${lng}`
+            : `https://maps.google.com/maps?q=${lat},${lng}&z=${zoom}&hl=id&output=embed`;
         return (
-          <div className="flex h-full w-full flex-col">
+          <div className="flex h-full w-full flex-col overflow-hidden">
             <div className="relative flex-1 bg-stone-100">
               <iframe
                 title={`Map for ${String(p.venueName ?? 'Venue')}`}
-                src={`https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat},${lng}`}
-                className="h-full w-full border-0"
+                src={embedSrc}
+                className={`h-full w-full border-0 ${interactive ? '' : 'pointer-events-none'}`}
                 loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
               />
             </div>
-            <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-              <div className="min-w-0">
-                <div className="truncate font-semibold">{String(p.venueName ?? 'Venue')}</div>
-                <div className="truncate text-[11px] opacity-70">{String(p.address ?? '')}</div>
+            {showFooter && (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                <div className="min-w-0">
+                  <div className="truncate font-semibold">{String(p.venueName ?? 'Venue')}</div>
+                  <div className="truncate text-[11px] opacity-70">{String(p.address ?? '')}</div>
+                </div>
+                {isSafeHttpUrl(mapsUrl) && (
+                  <a
+                    href={mapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => !interactive && e.preventDefault()}
+                    className="shrink-0 rounded-full px-3 py-1 text-[11px] font-medium text-white"
+                    style={{ backgroundColor: buttonColor }}
+                  >
+                    {buttonLabel}
+                  </a>
+                )}
               </div>
-              {isSafeHttpUrl(mapsUrl) && (
-                <a
-                  href={mapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => !interactive && e.preventDefault()}
-                  className="shrink-0 rounded-full px-3 py-1 text-[11px] font-medium text-white"
-                  style={{ backgroundColor: theme.primaryColor }}
-                >
-                  Directions
-                </a>
-              )}
-            </div>
+            )}
           </div>
         );
       })()}
