@@ -72,12 +72,15 @@ export function EditorPage() {
     undo,
     redo,
     updateDocumentMeta,
+    setViewEnabled,
+    setMobileOnlyMode,
   } = useEditorStore();
 
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [layoutModalOpen, setLayoutModalOpen] = useState(false);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [studioLayout, setStudioLayout] = useState<StudioLayoutConfig>(() =>
     loadActiveStudioLayout()
   );
@@ -436,33 +439,137 @@ export function EditorPage() {
 
         {/* Center Device & Canvas Controls */}
         <div className="flex items-center gap-2">
-          <SlidingPillGroup
-            ariaLabel="Responsive canvas breakpoint"
-            value={breakpoint}
-            onChange={setBreakpoint}
-            variant="dark-track"
-            size="sm"
-            options={[
+          {(() => {
+            const desktopEnabled = document.publish.desktopViewEnabled !== false;
+            const tabletEnabled = document.publish.tabletViewEnabled !== false;
+            const isMobileOnly = !desktopEnabled && !tabletEnabled;
+            const bpOptions = [
+              ...(desktopEnabled
+                ? [
+                    {
+                      value: 'desktop' as const,
+                      label: <Monitor className="h-3.5 w-3.5" />,
+                      ariaLabel: 'Desktop layout',
+                      title: 'Desktop layout',
+                    },
+                  ]
+                : []),
+              ...(tabletEnabled
+                ? [
+                    {
+                      value: 'tablet' as const,
+                      label: <Tablet className="h-3.5 w-3.5" />,
+                      ariaLabel: 'Tablet layout',
+                      title: 'Tablet layout',
+                    },
+                  ]
+                : []),
               {
-                value: 'desktop',
-                label: <Monitor className="h-3.5 w-3.5" />,
-                ariaLabel: 'Desktop layout',
-                title: 'Desktop layout',
-              },
-              {
-                value: 'tablet',
-                label: <Tablet className="h-3.5 w-3.5" />,
-                ariaLabel: 'Tablet layout',
-                title: 'Tablet layout',
-              },
-              {
-                value: 'mobile',
+                value: 'mobile' as const,
                 label: <Smartphone className="h-3.5 w-3.5" />,
                 ariaLabel: 'Mobile layout',
                 title: 'Mobile layout',
               },
-            ]}
-          />
+            ];
+            return (
+              <div className="relative flex items-center gap-1.5">
+                <SlidingPillGroup
+                  ariaLabel="Responsive canvas breakpoint"
+                  value={breakpoint}
+                  onChange={setBreakpoint}
+                  variant="dark-track"
+                  size="sm"
+                  options={bpOptions}
+                />
+                <button
+                  type="button"
+                  onClick={() => setViewMenuOpen((v) => !v)}
+                  title="Atur view aktif (Aktifkan/nonaktifkan Desktop & Tablet atau mode Mobile Only)"
+                  className={`inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[10.5px] font-semibold transition ${
+                    isMobileOnly
+                      ? 'bg-[var(--accent)]/20 text-[var(--accent)] ring-1 ring-[var(--accent)]/50'
+                      : !desktopEnabled || !tabletEnabled
+                        ? 'bg-amber-500/15 text-amber-200 ring-1 ring-amber-400/40'
+                        : 'bg-[var(--panel-2)] text-[var(--panel-muted)] hover:text-white'
+                  }`}
+                >
+                  <span>
+                    {isMobileOnly
+                      ? 'Mobile Only'
+                      : !desktopEnabled
+                        ? 'No Desktop'
+                        : !tabletEnabled
+                          ? 'No Tablet'
+                          : 'Views'}
+                  </span>
+                </button>
+                {viewMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setViewMenuOpen(false)}
+                    />
+                    <div className="absolute left-0 top-9 z-50 w-60 rounded-2xl border border-white/10 bg-[var(--panel)] p-3 text-xs text-white shadow-2xl">
+                      <div className="mb-2 flex items-center justify-between">
+                        <span className="text-[10.5px] font-bold uppercase tracking-wider text-white/60">
+                          Tampilan Aktif
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setMobileOnlyMode(!isMobileOnly)}
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition ${
+                            isMobileOnly
+                              ? 'bg-[var(--accent)] text-white'
+                              : 'bg-white/10 text-white/80 hover:bg-white/20'
+                          }`}
+                        >
+                          {isMobileOnly ? 'Mobile Only ✓' : 'Khusus Mobile'}
+                        </button>
+                      </div>
+                      <p className="mb-2.5 text-[10.5px] leading-relaxed text-white/55">
+                        View yang dinonaktifkan otomatis menampilkan versi Mobile rapi di tengah layar.
+                      </p>
+                      <div className="space-y-1.5">
+                        <label className="flex cursor-pointer items-center justify-between rounded-lg bg-white/5 px-2.5 py-1.5 hover:bg-white/10">
+                          <span className="flex items-center gap-1.5 font-medium">
+                            <Monitor className="h-3.5 w-3.5 text-white/70" />
+                            <span>Desktop</span>
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={desktopEnabled}
+                            onChange={(e) => setViewEnabled('desktop', e.target.checked)}
+                            className="h-3.5 w-3.5 accent-[var(--accent)]"
+                          />
+                        </label>
+                        <label className="flex cursor-pointer items-center justify-between rounded-lg bg-white/5 px-2.5 py-1.5 hover:bg-white/10">
+                          <span className="flex items-center gap-1.5 font-medium">
+                            <Tablet className="h-3.5 w-3.5 text-white/70" />
+                            <span>Tablet</span>
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={tabletEnabled}
+                            onChange={(e) => setViewEnabled('tablet', e.target.checked)}
+                            className="h-3.5 w-3.5 accent-[var(--accent)]"
+                          />
+                        </label>
+                        <div className="flex items-center justify-between rounded-lg bg-white/5 px-2.5 py-1.5 opacity-80">
+                          <span className="flex items-center gap-1.5 font-medium">
+                            <Smartphone className="h-3.5 w-3.5 text-emerald-400" />
+                            <span>Mobile</span>
+                          </span>
+                          <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-300">
+                            Aktif
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })()}
 
           <div className="hidden items-center gap-1 rounded-full bg-[var(--panel-2)] px-2 py-1 lg:flex">
             <button

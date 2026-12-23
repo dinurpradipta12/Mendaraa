@@ -19,6 +19,7 @@ import {
   createComponent,
   getPageContentBounds,
   getUniformBreakpointScale,
+  resolveEffectiveBreakpoint,
   resolveFrame,
 } from '../../core/document/defaults';
 import { generateId } from '../../core/utils/tokens';
@@ -157,6 +158,8 @@ interface EditorState {
   applyTheme: (theme: ThemeConfig, selective: boolean) => void;
   updateAudio: (patch: Partial<InvitationDocument['audio']>) => void;
   setCoverGateEnabled: (enabled: boolean) => void;
+  setViewEnabled: (view: 'desktop' | 'tablet', enabled: boolean) => void;
+  setMobileOnlyMode: (mobileOnly: boolean) => void;
   updateCoverGateConfig: (
     patch: Partial<
       Pick<
@@ -459,7 +462,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       activePageId: doc.pages[0]?.id ?? '',
       selectedIds: [],
       isolatedGroupId: null,
-      breakpoint: 'desktop',
+      breakpoint: resolveEffectiveBreakpoint('desktop', doc.publish),
       history: [],
       future: [],
       saveStatus: 'saved',
@@ -1328,6 +1331,46 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         publish: { ...document.publish, coverGateEnabled: enabled },
         updatedAt: new Date().toISOString(),
       },
+      saveStatus: 'dirty',
+    });
+  },
+
+  setViewEnabled: (view, enabled) => {
+    const { document, breakpoint, pushSnapshot } = get();
+    if (!document) return;
+    pushSnapshot();
+    const nextPublish = {
+      ...document.publish,
+      ...(view === 'desktop' ? { desktopViewEnabled: enabled } : { tabletViewEnabled: enabled }),
+    };
+    const nextBp = resolveEffectiveBreakpoint(breakpoint, nextPublish);
+    set({
+      document: {
+        ...document,
+        publish: nextPublish,
+        updatedAt: new Date().toISOString(),
+      },
+      breakpoint: nextBp,
+      saveStatus: 'dirty',
+    });
+  },
+
+  setMobileOnlyMode: (mobileOnly) => {
+    const { document, breakpoint, pushSnapshot } = get();
+    if (!document) return;
+    pushSnapshot();
+    const nextPublish = {
+      ...document.publish,
+      desktopViewEnabled: !mobileOnly,
+      tabletViewEnabled: !mobileOnly,
+    };
+    set({
+      document: {
+        ...document,
+        publish: nextPublish,
+        updatedAt: new Date().toISOString(),
+      },
+      breakpoint: mobileOnly ? 'mobile' : breakpoint,
       saveStatus: 'dirty',
     });
   },

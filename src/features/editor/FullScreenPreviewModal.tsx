@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Breakpoint, InvitationDocument } from '../../core/document/schema';
+import { resolveEffectiveBreakpoint } from '../../core/document/defaults';
 import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
 import {
   BackgroundAudioPlayer,
@@ -147,7 +148,9 @@ export function FullScreenPreviewModal({
   if (!open) return null;
 
   const cfg = VIEWPORT_CONFIG[mode];
-  const isFullDesktop = cfg.frameWidth === 'full';
+  const effectiveBp = resolveEffectiveBreakpoint(cfg.breakpoint, doc.publish);
+  const isFramedFallback = effectiveBp !== cfg.breakpoint;
+  const isFullDesktop = cfg.frameWidth === 'full' && !isFramedFallback;
   const stageHeight = Math.max(320, windowSize.height - 52);
 
   const coverPage = doc.pages[0];
@@ -159,17 +162,17 @@ export function FullScreenPreviewModal({
   let targetViewportH = stageHeight;
 
   if (!isFullDesktop) {
-    const bpDims = coverPage?.canvas[cfg.breakpoint];
+    const bpDims = coverPage?.canvas[effectiveBp];
     const baseW =
-      mode === 'tablet-l'
+      !isFramedFallback && mode === 'tablet-l'
         ? Math.max(bpDims?.width ?? 768, bpDims?.height ?? 860)
-        : mode === 'mobile-l'
+        : !isFramedFallback && mode === 'mobile-l'
           ? Math.max(bpDims?.width ?? 390, bpDims?.height ?? 780)
-          : bpDims?.width ?? (cfg.frameWidth as number);
+          : bpDims?.width ?? (typeof cfg.frameWidth === 'number' ? cfg.frameWidth : 390);
     const baseH =
-      mode === 'tablet-l'
+      !isFramedFallback && mode === 'tablet-l'
         ? Math.min(bpDims?.width ?? 768, bpDims?.height ?? 860)
-        : mode === 'mobile-l'
+        : !isFramedFallback && mode === 'mobile-l'
           ? Math.min(bpDims?.width ?? 390, bpDims?.height ?? 780)
           : bpDims?.height ?? cfg.frameHeight ?? 780;
     const availW = Math.max(280, windowSize.width - 48);
@@ -441,7 +444,7 @@ export function FullScreenPreviewModal({
                 <PageRenderer
                   page={coverPage}
                   theme={doc.theme}
-                  breakpoint={cfg.breakpoint}
+                  breakpoint={effectiveBp}
                   mode="preview"
                   viewportSize={{ width: targetViewportW, height: targetViewportH }}
                   seamless
@@ -480,7 +483,7 @@ export function FullScreenPreviewModal({
                       <PageRenderer
                         page={page}
                         theme={doc.theme}
-                        breakpoint={cfg.breakpoint}
+                        breakpoint={effectiveBp}
                         mode="preview"
                         viewportSize={{ width: targetViewportW, height: targetViewportH }}
                         seamless

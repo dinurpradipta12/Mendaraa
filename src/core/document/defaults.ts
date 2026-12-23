@@ -7,6 +7,7 @@ import {
   type Frame,
   type InvitationDocument,
   type InvitationPage,
+  type PublishConfig,
   type ResponsiveLayout,
   type ThemeConfig,
 } from './schema';
@@ -204,6 +205,21 @@ export function getUniformBreakpointScale(
   const srcW = Math.max(1, canvasDims.desktop.width);
   const srcH = Math.max(1, canvasDims.desktop.height);
   return Math.min(dstW / srcW, dstH / srcH);
+}
+
+export function resolveEffectiveBreakpoint(
+  requested: Breakpoint,
+  publish?: Partial<PublishConfig>
+): Breakpoint {
+  const desktopEnabled = publish?.desktopViewEnabled !== false;
+  const tabletEnabled = publish?.tabletViewEnabled !== false;
+  if (requested === 'desktop' && !desktopEnabled) {
+    return tabletEnabled ? 'tablet' : 'mobile';
+  }
+  if (requested === 'tablet' && !tabletEnabled) {
+    return 'mobile';
+  }
+  return requested;
 }
 
 export function resolveFrame(

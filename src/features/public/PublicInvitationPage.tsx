@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { MailOpen, Music, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import type { Breakpoint, InvitationDocument } from '../../core/document/schema';
+import { resolveEffectiveBreakpoint } from '../../core/document/defaults';
 import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
 import { repository } from '../../services/repository';
 import {
@@ -173,6 +174,14 @@ export function PublicInvitationPage() {
   }
 
   const coverPage = doc.pages[0];
+  const effectiveBreakpoint = resolveEffectiveBreakpoint(breakpoint, doc.publish);
+  const isFramedFallback = effectiveBreakpoint !== breakpoint;
+  const fallbackStageWidth = isFramedFallback
+    ? effectiveBreakpoint === 'mobile'
+      ? Math.min(viewportWidth, Math.max(360, Math.min(440, Math.round((viewportHeight * 390) / 760))))
+      : Math.min(viewportWidth, Math.max(640, Math.min(820, Math.round((viewportHeight * 768) / 860))))
+    : viewportWidth;
+  const renderViewportSize = { width: fallbackStageWidth, height: viewportHeight };
   const useCustomCoverGate = Boolean(doc.publish.coverGateEnabled && coverPage);
   const coverHasButton = Boolean(
     coverPage?.components.some((c) => !c.hidden && c.type === 'button')
@@ -188,7 +197,10 @@ export function PublicInvitationPage() {
           ? 'h-screen overflow-hidden'
           : 'min-h-screen'
       }
-      style={{ backgroundColor: doc.theme.backgroundColor, color: doc.theme.textColor }}
+      style={{
+        backgroundColor: isFramedFallback ? '#141416' : doc.theme.backgroundColor,
+        color: doc.theme.textColor,
+      }}
     >
       <FontLoader document={doc} />
 
@@ -196,9 +208,11 @@ export function PublicInvitationPage() {
       {useCustomCoverGate && coverPage && (
         <div
           aria-hidden={opened}
-          className="fixed inset-0 z-40 overflow-hidden motion-reduce:transition-none"
+          className={`fixed inset-0 z-40 overflow-hidden motion-reduce:transition-none ${
+            isFramedFallback ? 'flex items-center justify-center' : ''
+          }`}
           style={{
-            backgroundColor: doc.theme.backgroundColor,
+            backgroundColor: isFramedFallback ? '#141416' : doc.theme.backgroundColor,
             ...getCoverGateOverlayStyle(
               doc.publish.coverGateAnimation ?? 'slide-up',
               opened,
@@ -207,19 +221,21 @@ export function PublicInvitationPage() {
             ),
           }}
         >
-          <PageRenderer
-            page={coverPage}
-            theme={doc.theme}
-            breakpoint={breakpoint}
-            mode="public"
-            viewportSize={{ width: viewportWidth, height: viewportHeight }}
-            seamless
-            guest={guest}
-            rsvpWishes={rsvpWishes}
-            onOpenCover={handleOpenInvitation}
-            onNavigatePage={handleOpenInvitation}
-            onSubmitRsvp={handleSubmitRsvp}
-          />
+          <div className={isFramedFallback ? 'relative shadow-2xl ring-1 ring-white/10' : 'relative h-full w-full'}>
+            <PageRenderer
+              page={coverPage}
+              theme={doc.theme}
+              breakpoint={effectiveBreakpoint}
+              mode="public"
+              viewportSize={renderViewportSize}
+              seamless
+              guest={guest}
+              rsvpWishes={rsvpWishes}
+              onOpenCover={handleOpenInvitation}
+              onNavigatePage={handleOpenInvitation}
+              onSubmitRsvp={handleSubmitRsvp}
+            />
+          </div>
           {/* Safety fallback button if Page 1 doesn't include a custom button yet */}
           {!coverHasButton && !opened && (
             <div className="pointer-events-none absolute inset-x-0 bottom-10 z-50 flex justify-center px-4">
@@ -253,15 +269,17 @@ export function PublicInvitationPage() {
               <div
                 key={page.id}
                 id={`page-${actualPageIdx}`}
-                className={`flex justify-center ${transClass}`}
+                className={`flex justify-center ${
+                  isFramedFallback ? 'shadow-2xl ring-1 ring-white/10' : ''
+                } ${transClass}`}
                 style={transStyle}
               >
                 <PageRenderer
                   page={page}
                   theme={doc.theme}
-                  breakpoint={breakpoint}
+                  breakpoint={effectiveBreakpoint}
                   mode="public"
-                  viewportSize={{ width: viewportWidth, height: viewportHeight }}
+                  viewportSize={renderViewportSize}
                   seamless
                   guest={guest}
                   rsvpWishes={rsvpWishes}

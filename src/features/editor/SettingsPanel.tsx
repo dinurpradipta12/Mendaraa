@@ -13,6 +13,7 @@ const NUDGE_STEPS = [1, 2, 5, 10];
 
 export function SettingsPanel() {
   const {
+    document,
     showRulers,
     rulerUnit,
     showGrid,
@@ -31,7 +32,13 @@ export function SettingsPanel() {
     setNudgeStep,
     setAutoFit,
     setZoom,
+    setViewEnabled,
+    setMobileOnlyMode,
   } = useEditorStore();
+
+  const desktopEnabled = document?.publish.desktopViewEnabled !== false;
+  const tabletEnabled = document?.publish.tabletViewEnabled !== false;
+  const isMobileOnly = !desktopEnabled && !tabletEnabled;
 
   return (
     <div className="space-y-4">
@@ -43,6 +50,53 @@ export function SettingsPanel() {
           Atur satuan ruler, grid, snapping, dan lihat semua keyboard shortcut.
         </p>
       </div>
+
+      {/* Responsive View Availability */}
+      <section className="space-y-2.5 border-b border-[var(--line)] pb-3.5">
+        <div className="flex items-center justify-between">
+          <div className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--muted)]">
+            Tampilan Aktif (View)
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileOnlyMode(!isMobileOnly)}
+            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition ${
+              isMobileOnly
+                ? 'bg-[var(--accent)] text-white'
+                : 'bg-[var(--card-2)] text-[var(--ink-2)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-text)]'
+            }`}
+          >
+            {isMobileOnly ? 'Mobile Only ✓' : 'Khusus Mobile'}
+          </button>
+        </div>
+        <p className="text-[10px] leading-relaxed text-[var(--muted)]">
+          Nonaktifkan Desktop atau Tablet jika ingin pengunjung PC/Tablet otomatis melihat tampilan Mobile rapi di tengah layar.
+        </p>
+        <label className="flex cursor-pointer items-center justify-between text-[11px]">
+          <span className="font-medium text-[var(--ink-2)]">Aktifkan View Desktop</span>
+          <input
+            type="checkbox"
+            checked={desktopEnabled}
+            onChange={(e) => setViewEnabled('desktop', e.target.checked)}
+            className="h-3.5 w-3.5 accent-[var(--accent)]"
+          />
+        </label>
+        <label className="flex cursor-pointer items-center justify-between text-[11px]">
+          <span className="font-medium text-[var(--ink-2)]">Aktifkan View Tablet</span>
+          <input
+            type="checkbox"
+            checked={tabletEnabled}
+            onChange={(e) => setViewEnabled('tablet', e.target.checked)}
+            className="h-3.5 w-3.5 accent-[var(--accent)]"
+          />
+        </label>
+        <div className="flex items-center justify-between text-[11px] opacity-75">
+          <span className="font-medium text-[var(--ink-2)]">View Mobile</span>
+          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-700">
+            Selalu Aktif
+          </span>
+        </div>
+      </section>
 
       {/* Ruler & Units */}
       <section className="space-y-2.5 border-b border-[var(--line)] pb-3.5">

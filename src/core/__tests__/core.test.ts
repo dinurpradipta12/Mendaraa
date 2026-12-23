@@ -10,6 +10,7 @@ import {
   createComponent,
   getPageContentBounds,
   interpolateGuestText,
+  resolveEffectiveBreakpoint,
   resolveFrame,
   SYSTEM_THEMES,
 } from '../document/defaults';
@@ -158,6 +159,15 @@ describe('Document Schema, Components & Templates', () => {
     expect(Math.abs(tabletTitle.x + tabletTitle.width / 2 - 384)).toBeLessThanOrEqual(2);
     // Explicit mobileFontSize (28) is preserved intact
     expect(adjustedBoth.components[1].style.typography?.mobileFontSize).toBe(28);
+  });
+
+  it('resolves effective breakpoint when Desktop or Tablet views are disabled (Mobile-Only mode)', () => {
+    expect(resolveEffectiveBreakpoint('desktop', { desktopViewEnabled: false, tabletViewEnabled: false })).toBe('mobile');
+    expect(resolveEffectiveBreakpoint('tablet', { desktopViewEnabled: false, tabletViewEnabled: false })).toBe('mobile');
+    expect(resolveEffectiveBreakpoint('mobile', { desktopViewEnabled: false, tabletViewEnabled: false })).toBe('mobile');
+    expect(resolveEffectiveBreakpoint('desktop', { desktopViewEnabled: false, tabletViewEnabled: true })).toBe('tablet');
+    expect(resolveEffectiveBreakpoint('tablet', { desktopViewEnabled: true, tabletViewEnabled: false })).toBe('mobile');
+    expect(resolveEffectiveBreakpoint('desktop', { desktopViewEnabled: true, tabletViewEnabled: true })).toBe('desktop');
   });
 });
 

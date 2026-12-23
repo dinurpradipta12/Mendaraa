@@ -349,6 +349,8 @@ export const PublishConfigSchema = z.object({
   coverGreetingPrefix: z.string().default('Dear'),
   allowRsvpUpdate: z.boolean().default(true),
   shareMessageTemplate: z.string().optional(),
+  desktopViewEnabled: z.boolean().default(true).optional(),
+  tabletViewEnabled: z.boolean().default(true).optional(),
 });
 export type PublishConfig = z.infer<typeof PublishConfigSchema>;
 
