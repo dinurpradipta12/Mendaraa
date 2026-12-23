@@ -418,7 +418,7 @@ function GalleryBlock({
         </div>
       ) : layoutMode === 'masonry' ? (
         <div
-          className="h-full w-full overflow-y-auto"
+          className="h-full w-full overflow-y-auto pr-0.5"
           style={{ columnCount: Math.max(1, Math.min(4, columns)), columnGap: gap }}
         >
           {images.map((img) => (
@@ -427,14 +427,14 @@ function GalleryBlock({
               type="button"
               disabled={!interactive}
               onClick={() => interactive && Boolean(props.lightbox) && setLightboxImg(img)}
-              className="mb-2 block w-full overflow-hidden text-left"
-              style={{ borderRadius: radius }}
+              className="block w-full break-inside-avoid overflow-hidden text-left"
+              style={{ borderRadius: radius, marginBottom: gap, breakInside: 'avoid' }}
             >
               <img
                 src={img.url}
                 alt={img.caption || 'Gallery photo'}
                 loading="lazy"
-                className="w-full"
+                className="block w-full"
                 style={getSlideImgStyle(img)}
               />
             </button>

@@ -44,40 +44,135 @@ export function MediaSlideManager({
   const [replacingId, setReplacingId] = useState<string | null>(null);
   const [editingFrameId, setEditingFrameId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
+
+  /**
+   * Auto-optimizes large camera/prewedding photos (> 3.5 MB) to max 2200px JPEG/WebP
+   * so uploading 10–30+ photos into Masonry Gallery never hits the 10 MB storage limit.
+   */
+  const prepareImageForUpload = async (file: File): Promise<File> => {
+    if (file.size <= 3.5 * 1024 * 1024) return file;
+    if (file.type === 'image/svg+xml' || file.type === 'image/gif') return file;
+    try {
+      const bitmapUrl = URL.createObjectURL(file);
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('decode failed'));
+          el.src = bitmapUrl;
+        });
+        const maxDim = 2200;
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const targetW = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+        const targetH = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return file;
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        const keepAlpha = file.type === 'image/png' || file.type === 'image/webp';
+        const outMime = keepAlpha ? 'image/webp' : 'image/jpeg';
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, outMime, 0.86)
+        );
+        if (!blob || blob.size >= file.size) return file;
+        const baseName = file.name.replace(/\.[^.]+$/, '');
+        const ext = outMime === 'image/webp' ? 'webp' : 'jpg';
+        return new File([blob], `${baseName}.${ext}`, { type: outMime });
+      } finally {
+        URL.revokeObjectURL(bitmapUrl);
+      }
+    } catch {
+      return file;
+    }
+  };
 
   const handleUploadFiles = async (files: FileList | null, replaceTargetId?: string | null) => {
     if (!user || !files || files.length === 0) return;
-    setUploading(true);
-    try {
-      const uploadedItems: SlidePhotoItem[] = [];
-      for (const file of Array.from(files)) {
-        if (!file.type.startsWith('image/')) continue;
-        const asset = await repository.uploadAsset(user, file, 'image');
-        addMediaAsset(asset);
-        uploadedItems.push({
-          id: generateId('slide'),
-          url: asset.url,
-          caption: '',
-          posX: 50,
-          posY: 50,
-          zoom: 1,
-          fit: 'cover',
-        });
-      }
-      if (uploadedItems.length === 0) return;
+    const candidates = Array.from(files).filter(
+      (f) =>
+        f.type.startsWith('image/') ||
+        /\.(jpe?g|png|webp|gif|avif|svg)$/i.test(f.name)
+    );
+    if (candidates.length === 0) {
+      setUploadNotice({ text: 'Format file tidak didukung. Gunakan JPG, PNG, atau WebP.', tone: 'warn' });
+      return;
+    }
 
-      if (replaceTargetId) {
-        const replacement = uploadedItems[0];
-        onChange(
-          items.map((item) =>
-            item.id === replaceTargetId ? { ...item, url: replacement.url } : item
-          )
+    setUploading(true);
+    setUploadNotice(null);
+    setUploadProgress({ done: 0, total: candidates.length });
+    const uploadedItems: SlidePhotoItem[] = [];
+    const failedNames: string[] = [];
+
+    try {
+      // Upload in small concurrent batches of 3 so 14+ photos finish fast without rate-limiting
+      const CONCURRENCY = 3;
+      let completed = 0;
+      for (let i = 0; i < candidates.length; i += CONCURRENCY) {
+        const batch = candidates.slice(i, i + CONCURRENCY);
+        const results = await Promise.all(
+          batch.map(async (rawFile) => {
+            try {
+              const readyFile = await prepareImageForUpload(rawFile);
+              const asset = await repository.uploadAsset(user, readyFile, 'image');
+              addMediaAsset(asset);
+              return {
+                ok: true as const,
+                item: {
+                  id: generateId('slide'),
+                  url: asset.url,
+                  caption: '',
+                  posX: 50,
+                  posY: 50,
+                  zoom: 1,
+                  fit: 'cover' as const,
+                },
+              };
+            } catch {
+              return { ok: false as const, name: rawFile.name };
+            } finally {
+              completed += 1;
+              setUploadProgress({ done: completed, total: candidates.length });
+            }
+          })
         );
-      } else {
-        onChange([...items, ...uploadedItems]);
+        for (const r of results) {
+          if (r.ok) uploadedItems.push(r.item);
+          else failedNames.push(r.name);
+        }
+      }
+
+      if (uploadedItems.length > 0) {
+        if (replaceTargetId) {
+          const replacement = uploadedItems[0];
+          onChange(
+            items.map((item) =>
+              item.id === replaceTargetId ? { ...item, url: replacement.url } : item
+            )
+          );
+        } else {
+          onChange([...items, ...uploadedItems]);
+        }
+      }
+
+      if (failedNames.length > 0) {
+        setUploadNotice({
+          text: `${uploadedItems.length} foto masuk, ${failedNames.length} gagal (${failedNames.slice(0, 2).join(', ')}).`,
+          tone: 'warn',
+        });
+      } else if (uploadedItems.length > 1) {
+        setUploadNotice({
+          text: `Semua ${uploadedItems.length} foto berhasil ditambahkan!`,
+          tone: 'ok',
+        });
       }
     } finally {
       setUploading(false);
+      setUploadProgress(null);
       setReplacingId(null);
       if (addInputRef.current) addInputRef.current.value = '';
       if (replaceInputRef.current) replaceInputRef.current.value = '';
@@ -127,9 +222,27 @@ export function MediaSlideManager({
           ) : (
             <ImagePlus className="h-3 w-3" />
           )}
-          <span>{uploading ? 'Mengunggah...' : 'Upload Foto'}</span>
+          <span>
+            {uploading && uploadProgress
+              ? `Mengunggah ${uploadProgress.done}/${uploadProgress.total}...`
+              : uploading
+                ? 'Mengunggah...'
+                : 'Upload Foto'}
+          </span>
         </button>
       </div>
+
+      {uploadNotice && (
+        <div
+          className={`rounded-lg px-2.5 py-1.5 text-[10.5px] font-medium ${
+            uploadNotice.tone === 'ok'
+              ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+              : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+          }`}
+        >
+          {uploadNotice.text}
+        </div>
+      )}
 
       <input
         ref={addInputRef}
