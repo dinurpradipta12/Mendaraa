@@ -256,43 +256,48 @@ export function PublicInvitationPage() {
       {/* Main Invitation Pages (revealed after Cover Gate opens, or immediately if Cover Gate is off) */}
       {(opened || !useCustomCoverGate) && (
         <main className="flex flex-col items-center">
-          {contentPages.map((page, idx) => {
-            const actualPageIdx = idx + contentPageOffset;
-            const transClass =
-              page.transition !== 'none' ? `page-transition-${page.transition}` : '';
-            const transStyle = {
-              '--page-tr-dur': `${page.transitionDurationMs ?? 520}ms`,
-              '--page-tr-delay': `${page.transitionDelayMs ?? 0}ms`,
-              '--page-tr-ease': page.transitionEasing ?? 'cubic-bezier(0.22, 1, 0.36, 1)',
-            } as React.CSSProperties;
-            return (
-              <div
-                key={page.id}
-                id={`page-${actualPageIdx}`}
-                className={`flex justify-center ${
-                  isFramedFallback ? 'shadow-2xl ring-1 ring-white/10' : ''
-                } ${transClass}`}
-                style={transStyle}
-              >
-                <PageRenderer
-                  page={page}
-                  theme={doc.theme}
-                  breakpoint={effectiveBreakpoint}
-                  mode="public"
-                  viewportSize={renderViewportSize}
-                  seamless
-                  guest={guest}
-                  rsvpWishes={rsvpWishes}
-                  onNavigatePage={(targetIdx) => {
-                    window.document
-                      .getElementById(`page-${targetIdx}`)
-                      ?.scrollIntoView({ behavior: 'smooth' });
-                  }}
-                  onSubmitRsvp={handleSubmitRsvp}
-                />
-              </div>
-            );
-          })}
+          <div
+            className={`flex flex-col items-center overflow-hidden ${
+              isFramedFallback ? 'shadow-2xl ring-1 ring-white/10' : ''
+            }`}
+            style={{ backgroundColor: doc.theme.backgroundColor }}
+          >
+            {contentPages.map((page, idx) => {
+              const actualPageIdx = idx + contentPageOffset;
+              const transClass =
+                page.transition !== 'none' ? `page-transition-${page.transition}` : '';
+              const transStyle = {
+                '--page-tr-dur': `${page.transitionDurationMs ?? 520}ms`,
+                '--page-tr-delay': `${page.transitionDelayMs ?? 0}ms`,
+                '--page-tr-ease': page.transitionEasing ?? 'cubic-bezier(0.22, 1, 0.36, 1)',
+              } as React.CSSProperties;
+              return (
+                <div
+                  key={page.id}
+                  id={`page-${actualPageIdx}`}
+                  className={`flex justify-center ${idx > 0 ? '-mt-px' : ''} ${transClass}`}
+                  style={transStyle}
+                >
+                  <PageRenderer
+                    page={page}
+                    theme={doc.theme}
+                    breakpoint={effectiveBreakpoint}
+                    mode="public"
+                    viewportSize={renderViewportSize}
+                    seamless
+                    guest={guest}
+                    rsvpWishes={rsvpWishes}
+                    onNavigatePage={(targetIdx) => {
+                      window.document
+                        .getElementById(`page-${targetIdx}`)
+                        ?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    onSubmitRsvp={handleSubmitRsvp}
+                  />
+                </div>
+              );
+            })}
+          </div>
         </main>
       )}
 

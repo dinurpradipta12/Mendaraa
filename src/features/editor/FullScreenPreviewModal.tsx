@@ -473,7 +473,7 @@ export function FullScreenPreviewModal({
                     <div
                       key={page.id}
                       data-preview-section={actualIdx}
-                      className="shrink-0"
+                      className={`shrink-0 ${idx > 0 ? '-mt-px' : ''}`}
                       style={{
                         width: targetViewportW,
                         height: targetViewportH,

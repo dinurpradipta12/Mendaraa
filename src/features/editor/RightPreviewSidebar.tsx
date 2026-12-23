@@ -480,7 +480,7 @@ export function RightPreviewSidebar({
               <div
                 key={`${page.id}-${preset.breakpoint}-${page.transition}-${pageTransitionPlayKey}`}
                 data-preview-page-index={actualIdx}
-                className={transitionClass}
+                className={`${idx > 0 ? '-mt-px ' : ''}${transitionClass}`}
                 style={transitionStyle}
               >
                 <PageRenderer
