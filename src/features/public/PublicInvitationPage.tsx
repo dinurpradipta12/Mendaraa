@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { MailOpen, Music, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { MailOpen, Music, Pause, Play } from 'lucide-react';
 import type { Breakpoint, InvitationDocument } from '../../core/document/schema';
 import { resolveEffectiveBreakpoint } from '../../core/document/defaults';
 import { getCoverGateOverlayStyle } from '../../core/animation/coverGate';
@@ -60,7 +60,56 @@ export function PublicInvitationPage() {
 
   // Audio playback state (respects browser autoplay policy via Cover Gate click)
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [musicPillCollapsed, setMusicPillCollapsed] = useState(false);
+
+  // Auto-collapse the music pill into a compact play/pause icon right after opening
+  useEffect(() => {
+    if (!opened) {
+      setMusicPillCollapsed(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setMusicPillCollapsed(true), 2200);
+    return () => window.clearTimeout(timer);
+  }, [opened]);
+
+  // Eagerly warm browser cache for ALL invitation photos while guest is on the Cover Gate
+  useEffect(() => {
+    if (!doc) return;
+    const urls = new Set<string>();
+    const addUrl = (u: unknown) => {
+      if (typeof u === 'string' && /^https?:\/\//i.test(u.trim())) {
+        urls.add(u.trim());
+      }
+    };
+    for (const pg of doc.pages) {
+      if (pg.background.type === 'image') addUrl(pg.background.imageUrl);
+      for (const cmp of pg.components) {
+        if (cmp.hidden) continue;
+        const p = cmp.props as Record<string, unknown>;
+        if (cmp.type === 'image') addUrl(p.src);
+        if (cmp.type === 'couple-profile') {
+          addUrl(p.personOnePhoto);
+          addUrl(p.personTwoPhoto);
+        }
+        if (cmp.type === 'slider' && Array.isArray(p.slides)) {
+          for (const sl of p.slides) addUrl((sl as { url?: string })?.url);
+        }
+        if (cmp.type === 'gallery' && Array.isArray(p.images)) {
+          for (const im of p.images) addUrl((im as { url?: string })?.url);
+        }
+      }
+    }
+    const preloaded: HTMLImageElement[] = [];
+    for (const url of urls) {
+      const img = new window.Image();
+      img.decoding = 'async';
+      img.src = url;
+      preloaded.push(img);
+    }
+    return () => {
+      preloaded.length = 0;
+    };
+  }, [doc]);
 
   useEffect(() => {
     let cancelled = false;
@@ -310,43 +359,44 @@ export function PublicInvitationPage() {
             audio={doc.audio}
             active
             playing={playing}
-            muted={muted}
+            muted={false}
             onPlayingChange={setPlaying}
           />
 
           {opened && doc.audio.playerDesign !== 'hidden-control' && (
-            <div
-              className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full border px-3 py-2 text-xs shadow-lg backdrop-blur-md"
+            <button
+              type="button"
+              onClick={toggleMusic}
+              aria-label={playing ? 'Pause music' : 'Play music'}
+              title={playing ? `Pause · ${doc.audio.title}` : `Play · ${doc.audio.title}`}
+              className={`fixed bottom-3.5 right-3.5 z-40 flex items-center rounded-full border shadow-lg backdrop-blur-md transition-all duration-500 active:scale-95 ${
+                musicPillCollapsed ? 'h-9 w-9 justify-center p-0' : 'h-9 gap-1.5 pl-1 pr-3 text-[11px]'
+              }`}
               style={{
-                backgroundColor: `${doc.theme.surfaceColor}ee`,
+                backgroundColor: `${doc.theme.surfaceColor}e8`,
                 borderColor: doc.theme.secondaryColor,
                 color: doc.theme.textColor,
               }}
             >
-              <button
-                type="button"
-                onClick={toggleMusic}
-                aria-label={playing ? 'Pause music' : 'Play music'}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-white"
+              <span
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white transition-transform"
                 style={{ backgroundColor: doc.theme.primaryColor }}
               >
-                {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-0.5" />}
-              </button>
-              {doc.audio.playerDesign === 'floating-pill' && (
-                <div className="flex items-center gap-1.5 pr-1">
-                  <Music className="h-3.5 w-3.5 opacity-60" />
-                  <span className="max-w-32 truncate font-medium">{doc.audio.title}</span>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => setMuted((m) => !m)}
-                aria-label={muted ? 'Unmute music' : 'Mute music'}
-                className="rounded-full p-1 opacity-70 hover:opacity-100"
+                {playing ? (
+                  <Pause className="h-3.5 w-3.5" />
+                ) : (
+                  <Play className="h-3.5 w-3.5 translate-x-0.5" />
+                )}
+              </span>
+              <span
+                className={`flex items-center gap-1 overflow-hidden whitespace-nowrap font-medium transition-all duration-500 ${
+                  musicPillCollapsed ? 'max-w-0 opacity-0' : 'max-w-28 opacity-100'
+                }`}
               >
-                {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-              </button>
-            </div>
+                <Music className="h-3 w-3 shrink-0 opacity-60" />
+                <span className="truncate">{doc.audio.title}</span>
+              </span>
+            </button>
           )}
         </>
       )}

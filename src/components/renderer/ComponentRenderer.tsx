@@ -347,7 +347,8 @@ function GalleryBlock({
             <img
               src={activeSlide.url}
               alt={activeSlide.caption || 'Gallery photo'}
-              loading="lazy"
+              loading={interactive ? 'eager' : 'lazy'}
+              decoding="async"
               className="h-full w-full"
               style={getSlideImgStyle(activeSlide)}
             />
@@ -435,7 +436,8 @@ function GalleryBlock({
               <img
                 src={img.url}
                 alt={img.caption || 'Gallery photo'}
-                loading="lazy"
+                loading={interactive ? 'eager' : 'lazy'}
+                decoding="async"
                 className="block w-full"
                 style={getSlideImgStyle(img)}
               />
@@ -462,7 +464,8 @@ function GalleryBlock({
               <img
                 src={img.url}
                 alt={img.caption || 'Gallery photo'}
-                loading="lazy"
+                loading={interactive ? 'eager' : 'lazy'}
+                decoding="async"
                 className="h-full w-full transition-transform duration-300 group-hover:scale-105"
                 style={getSlideImgStyle(img)}
               />
@@ -1005,6 +1008,8 @@ export function ComponentRenderer({
               src={String(p.src ?? '')}
               alt={String(p.alt ?? 'Invitation image')}
               loading={mode === 'public' ? 'eager' : 'lazy'}
+              decoding="async"
+              fetchPriority={mode === 'public' && pageIndex <= 1 ? 'high' : 'auto'}
               className="h-full w-full"
               style={{
                 objectFit: s.objectFit,
@@ -1412,7 +1417,7 @@ export function ComponentRenderer({
                 title={`Map for ${String(p.venueName ?? 'Venue')}`}
                 src={embedSrc}
                 className={`h-full w-full border-0 ${interactive ? '' : 'pointer-events-none'}`}
-                loading="lazy"
+                loading={mode === 'public' ? 'eager' : 'lazy'}
                 referrerPolicy="no-referrer-when-downgrade"
               />
             </div>
