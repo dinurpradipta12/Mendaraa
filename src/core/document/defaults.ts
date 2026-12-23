@@ -376,6 +376,29 @@ export function autoAdjustPageFromMobile(
     const { cmp, mobileFrame, tabletFrame, mobileFontSize, tabletFontSize, isFullBleedBg, isFullWidthBand } =
       snap;
 
+    // Preserve ornaments/elements that are hidden on Mobile (e.g. Desktop-only or Tablet-only ornaments)
+    if (!mobileFrame.visible) {
+      if (target === 'tablet') return cmp;
+      return {
+        ...cmp,
+        layout: {
+          desktop: cmp.layout.desktop,
+          tablet: tabletFrame,
+          mobile: mobileFrame,
+        },
+        style: cmp.style.typography
+          ? {
+              ...cmp.style,
+              typography: {
+                ...cmp.style.typography,
+                tabletFontSize,
+                mobileFontSize,
+              },
+            }
+          : cmp.style,
+      };
+    }
+
     let targetFrame: Frame;
     if (isFullBleedBg) {
       targetFrame = {

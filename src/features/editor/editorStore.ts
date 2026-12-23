@@ -14,9 +14,11 @@ import type {
 } from '../../core/document/schema';
 import {
   autoAdjustPageFromMobile,
+  type ContentBounds,
   createBlankPage,
   createComponent,
   getPageContentBounds,
+  getUniformBreakpointScale,
   resolveFrame,
 } from '../../core/document/defaults';
 import { generateId } from '../../core/utils/tokens';
@@ -104,6 +106,11 @@ interface EditorState {
     patch: Partial<Frame>,
     recordHistory?: boolean
   ) => void;
+  setComponentBreakpointVisibility: (
+    id: string,
+    targetBp: Breakpoint,
+    visible: boolean
+  ) => void;
   deleteSelected: () => void;
   duplicateSelected: () => void;
   copySelected: () => void;
@@ -182,6 +189,137 @@ function mutateActivePage(
     ...doc,
     pages: doc.pages.map((p) => (p.id === activePageId ? fn(p) : p)),
     updatedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Applies a frame patch to a single breakpoint while freezing the other breakpoints'
+ * resolved frames & font sizes so editing Desktop never shifts Tablet/Mobile (and vice versa).
+ */
+function applyIsolatedFramePatch(
+  cmp: CanvasComponent,
+  page: InvitationPage,
+  breakpoint: Breakpoint,
+  patch: Partial<Frame>,
+  contentBounds: ContentBounds
+): CanvasComponent {
+  if (breakpoint === 'desktop') {
+    const needsTabletFreeze = !cmp.layout.tablet || cmp.layout.tablet.y === undefined;
+    const needsMobileFreeze = !cmp.layout.mobile || cmp.layout.mobile.y === undefined;
+    const frozenTablet = needsTabletFreeze
+      ? resolveFrame(cmp.layout, 'tablet', page.canvas, contentBounds)
+      : cmp.layout.tablet;
+    const frozenMobile = needsMobileFreeze
+      ? resolveFrame(cmp.layout, 'mobile', page.canvas, contentBounds)
+      : cmp.layout.mobile;
+
+    let nextStyle = cmp.style;
+    if (cmp.style.typography) {
+      const typo = cmp.style.typography;
+      const tabletScale = getUniformBreakpointScale('tablet', page.canvas, contentBounds);
+      const mobileScale = getUniformBreakpointScale('mobile', page.canvas, contentBounds);
+      const nextTabletFont =
+        typo.tabletFontSize ?? Math.max(8, Math.round(typo.fontSize * tabletScale));
+      const nextMobileFont =
+        typo.mobileFontSize !== undefined && (!needsMobileFreeze || typo.mobileFontSize !== 28)
+          ? typo.mobileFontSize
+          : Math.max(8, Math.round(typo.fontSize * mobileScale));
+      if (typo.tabletFontSize === undefined || typo.mobileFontSize === undefined) {
+        nextStyle = {
+          ...cmp.style,
+          typography: {
+            ...typo,
+            tabletFontSize: nextTabletFont,
+            mobileFontSize: nextMobileFont,
+          },
+        };
+      }
+    }
+
+    return {
+      ...cmp,
+      layout: {
+        desktop: { ...cmp.layout.desktop, ...patch },
+        tablet: frozenTablet,
+        mobile: frozenMobile,
+      },
+      style: nextStyle,
+    };
+  }
+
+  const resolved = resolveFrame(cmp.layout, breakpoint, page.canvas, contentBounds);
+  return {
+    ...cmp,
+    layout: {
+      ...cmp.layout,
+      [breakpoint]: {
+        ...resolved,
+        ...patch,
+      },
+    },
+  };
+}
+
+/**
+ * Scopes a newly added component/ornament to ONLY the active breakpoint so adding an element
+ * in Desktop, Tablet, or Mobile never leaks into the other views.
+ */
+function scopeComponentToBreakpoint(
+  cmp: CanvasComponent,
+  page: InvitationPage | undefined,
+  breakpoint: Breakpoint,
+  hadExplicitBpFrame: boolean
+): CanvasComponent {
+  const canvasDims = page?.canvas ?? {
+    desktop: { width: 1024, height: 760 },
+    tablet: { width: 768, height: 860 },
+    mobile: { width: 390, height: 760 },
+  };
+  const base = cmp.layout.desktop;
+  const tabletBase = resolveFrame(cmp.layout, 'tablet', canvasDims);
+  const mobileBase = resolveFrame(cmp.layout, 'mobile', canvasDims);
+
+  if (breakpoint === 'desktop') {
+    return {
+      ...cmp,
+      layout: {
+        desktop: { ...base, visible: true },
+        tablet: { ...tabletBase, visible: false },
+        mobile: { ...mobileBase, visible: false },
+      },
+    };
+  }
+
+  const targetDims = canvasDims[breakpoint];
+  let activeFrame: Frame;
+  if (hadExplicitBpFrame) {
+    activeFrame = { ...(breakpoint === 'tablet' ? tabletBase : mobileBase), visible: true };
+  } else {
+    // Fit nicely inside Tablet/Mobile canvas if default desktop box is wider
+    const maxW = Math.max(40, targetDims.width - 32);
+    const maxH = Math.max(40, targetDims.height - 32);
+    const fitScale = Math.min(1, maxW / Math.max(1, base.width), maxH / Math.max(1, base.height));
+    const w = Math.max(24, Math.round(base.width * fitScale));
+    const h = Math.max(24, Math.round(base.height * fitScale));
+    const x = Math.max(0, Math.min(targetDims.width - w, Math.round((targetDims.width - w) / 2)));
+    const y = Math.max(0, Math.min(targetDims.height - h, Math.round((targetDims.height - h) / 2)));
+    activeFrame = {
+      ...base,
+      x,
+      y,
+      width: w,
+      height: h,
+      visible: true,
+    };
+  }
+
+  return {
+    ...cmp,
+    layout: {
+      desktop: { ...base, visible: false },
+      tablet: breakpoint === 'tablet' ? activeFrame : { ...tabletBase, visible: false },
+      mobile: breakpoint === 'mobile' ? activeFrame : { ...mobileBase, visible: false },
+    },
   };
 }
 
@@ -418,15 +556,19 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   addComponent: (type, overrides) => {
-    const { document, activePageId, pushSnapshot } = get();
+    const { document, activePageId, breakpoint, pushSnapshot } = get();
     if (!document) return null;
     pushSnapshot();
     const page = document.pages.find((p) => p.id === activePageId);
     const maxZ = page ? Math.max(0, ...page.components.map((c) => c.zIndex)) : 0;
-    const cmp = createComponent(type, document.theme, {
+    const raw = createComponent(type, document.theme, {
       ...overrides,
       zIndex: maxZ + 1,
     });
+    const hadExplicitBp = Boolean(
+      breakpoint !== 'desktop' && overrides?.layout?.[breakpoint] && overrides.layout[breakpoint]?.y !== undefined
+    );
+    const cmp = scopeComponentToBreakpoint(raw, page, breakpoint, hadExplicitBp);
     const nextDoc = mutateActivePage(document, activePageId, (p) => ({
       ...p,
       components: [...p.components, cmp],
@@ -436,19 +578,65 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   addComponentGroup: (items, groupName) => {
-    const { document, activePageId, pushSnapshot } = get();
+    const { document, activePageId, breakpoint, pushSnapshot } = get();
     if (!document || items.length === 0) return [];
     pushSnapshot();
     const page = document.pages.find((p) => p.id === activePageId);
     let maxZ = page ? Math.max(0, ...page.components.map((c) => c.zIndex)) : 0;
     const groupId = items.length > 1 ? generateId('grp') : null;
-    const created: CanvasComponent[] = items.map((item) =>
+    const rawCreated: CanvasComponent[] = items.map((item) =>
       createComponent(item.type, document.theme, {
         ...item.overrides,
         groupId,
         zIndex: ++maxZ,
       })
     );
+
+    // Scope the whole group to the active breakpoint while preserving internal relative layout
+    const canvasDims = page?.canvas ?? {
+      desktop: { width: 1024, height: 760 },
+      tablet: { width: 768, height: 860 },
+      mobile: { width: 390, height: 760 },
+    };
+    const created: CanvasComponent[] = rawCreated.map((raw) => {
+      if (breakpoint === 'desktop') {
+        return scopeComponentToBreakpoint(raw, page, 'desktop', false);
+      }
+      const targetDims = canvasDims[breakpoint];
+      const scale = Math.min(
+        1,
+        (targetDims.width - 32) / Math.max(1, canvasDims.desktop.width),
+        (targetDims.height - 32) / Math.max(1, canvasDims.desktop.height)
+      );
+      const d = raw.layout.desktop;
+      const nextW = Math.max(16, Math.round(d.width * scale));
+      const nextH = Math.max(8, Math.round(d.height * scale));
+      const cx = targetDims.width / 2 + (d.x + d.width / 2 - canvasDims.desktop.width / 2) * scale;
+      const cy = targetDims.height / 2 + (d.y + d.height / 2 - canvasDims.desktop.height / 2) * scale;
+      const bpFrame: Frame = {
+        ...d,
+        x: Math.round(cx - nextW / 2),
+        y: Math.round(cy - nextH / 2),
+        width: nextW,
+        height: nextH,
+        visible: true,
+      };
+      return {
+        ...raw,
+        layout: {
+          desktop: { ...d, visible: false },
+          tablet:
+            breakpoint === 'tablet'
+              ? bpFrame
+              : { ...resolveFrame(raw.layout, 'tablet', canvasDims), visible: false },
+          mobile:
+            breakpoint === 'mobile'
+              ? bpFrame
+              : { ...resolveFrame(raw.layout, 'mobile', canvasDims), visible: false },
+        },
+      };
+    });
+
     const nextDoc = mutateActivePage(document, activePageId, (p) => ({
       ...p,
       groups: groupId
@@ -493,44 +681,60 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const contentBounds = getPageContentBounds(p);
       return {
         ...p,
-        components: p.components.map((c) => {
-          if (c.id !== id) return c;
-          if (breakpoint === 'desktop') {
-            return {
-              ...c,
-              layout: {
-                ...c.layout,
-                desktop: { ...c.layout.desktop, ...patch },
-              },
-            };
-          }
-          // Materialize the full resolved frame on first Tablet/Mobile edit so Desktop changes never disturb it
-          const resolved = resolveFrame(c.layout, breakpoint, p.canvas, contentBounds);
-          return {
-            ...c,
-            layout: {
-              ...c.layout,
-              [breakpoint]: {
-                ...resolved,
-                ...patch,
-              },
-            },
-          };
-        }),
+        components: p.components.map((c) =>
+          c.id === id ? applyIsolatedFramePatch(c, p, breakpoint, patch, contentBounds) : c
+        ),
+      };
+    });
+    set({ document: nextDoc, saveStatus: 'dirty' });
+  },
+
+  setComponentBreakpointVisibility: (id, targetBp, visible) => {
+    const { document, activePageId, pushSnapshot } = get();
+    if (!document) return;
+    pushSnapshot();
+    const nextDoc = mutateActivePage(document, activePageId, (p) => {
+      const contentBounds = getPageContentBounds(p);
+      return {
+        ...p,
+        components: p.components.map((c) =>
+          c.id === id
+            ? applyIsolatedFramePatch(c, p, targetBp, { visible }, contentBounds)
+            : c
+        ),
       };
     });
     set({ document: nextDoc, saveStatus: 'dirty' });
   },
 
   deleteSelected: () => {
-    const { document, activePageId, selectedIds, pushSnapshot } = get();
+    const { document, activePageId, selectedIds, breakpoint, pushSnapshot } = get();
     if (!document || selectedIds.length === 0) return;
     pushSnapshot();
     const sel = new Set(selectedIds);
-    const nextDoc = mutateActivePage(document, activePageId, (p) => ({
-      ...p,
-      components: p.components.filter((c) => !sel.has(c.id) || c.locked),
-    }));
+    const nextDoc = mutateActivePage(document, activePageId, (p) => {
+      const contentBounds = getPageContentBounds(p);
+      const nextComponents: CanvasComponent[] = [];
+      for (const c of p.components) {
+        if (!sel.has(c.id) || c.locked) {
+          nextComponents.push(c);
+          continue;
+        }
+        // Check if this element is also visible on any OTHER breakpoint
+        const otherBps = (['desktop', 'tablet', 'mobile'] as const).filter((b) => b !== breakpoint);
+        const visibleElsewhere = otherBps.some(
+          (b) => resolveFrame(c.layout, b, p.canvas, contentBounds).visible
+        );
+        if (visibleElsewhere) {
+          // Hide ONLY on the active breakpoint so other views stay untouched!
+          nextComponents.push(
+            applyIsolatedFramePatch(c, p, breakpoint, { visible: false }, contentBounds)
+          );
+        }
+        // Otherwise it's only on this breakpoint -> delete completely
+      }
+      return { ...p, components: nextComponents };
+    });
     set({ document: nextDoc, selectedIds: [], saveStatus: 'dirty' });
   },
 
@@ -752,14 +956,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       components: p.components.map((c) => {
         const patch = patches.get(c.id);
         if (!patch) return c;
-        if (breakpoint === 'desktop') {
-          return { ...c, layout: { ...c.layout, desktop: { ...c.layout.desktop, ...patch } } };
-        }
-        const resolved = resolveFrame(c.layout, breakpoint, p.canvas, contentBounds);
-        return {
-          ...c,
-          layout: { ...c.layout, [breakpoint]: { ...resolved, ...patch } },
-        };
+        return applyIsolatedFramePatch(c, p, breakpoint, patch, contentBounds);
       }),
     }));
     set({ document: nextDoc, saveStatus: 'dirty' });
@@ -808,14 +1005,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       components: p.components.map((c) => {
         const patch = patches.get(c.id);
         if (!patch) return c;
-        if (breakpoint === 'desktop') {
-          return { ...c, layout: { ...c.layout, desktop: { ...c.layout.desktop, ...patch } } };
-        }
-        const resolved = resolveFrame(c.layout, breakpoint, p.canvas, contentBounds);
-        return {
-          ...c,
-          layout: { ...c.layout, [breakpoint]: { ...resolved, ...patch } },
-        };
+        return applyIsolatedFramePatch(c, p, breakpoint, patch, contentBounds);
       }),
     }));
     set({ document: nextDoc, saveStatus: 'dirty' });

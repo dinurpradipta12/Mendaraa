@@ -7,10 +7,13 @@ import {
   AlignVerticalDistributeCenter,
   Laptop,
   Loader2,
+  Monitor,
   Paintbrush,
   Play,
   RotateCcw,
+  Smartphone,
   Sparkles,
+  Tablet,
   Upload,
   Wand2,
   X,
@@ -135,6 +138,7 @@ export function InspectorContent() {
     setSelectedIds,
     updateComponent,
     updateComponentFrame,
+    setComponentBreakpointVisibility,
     pushSnapshot,
     alignSelected,
     distributeSelected,
@@ -753,19 +757,44 @@ export function InspectorContent() {
                 </button>
               </div>
 
-              {breakpoint !== 'desktop' && (
-                <label className="mt-1.5 flex cursor-pointer items-center justify-between rounded-lg border border-stone-200 bg-stone-50/70 px-2.5 py-1.5 text-[10.5px] text-stone-700">
-                  <span>Tampilkan di {breakpoint === 'mobile' ? 'Mobile' : 'Tablet'}</span>
-                  <input
-                    type="checkbox"
-                    checked={frame.visible}
-                    onChange={(e) =>
-                      updateComponentFrame(selected.id, { visible: e.target.checked }, true)
-                    }
-                    className="h-3.5 w-3.5 accent-[var(--accent)]"
-                  />
-                </label>
-              )}
+              {/* Per-Breakpoint Visibility (Isolasi Desktop / Tablet / Mobile) */}
+              <div className="space-y-1.5 rounded-xl border border-stone-200 bg-stone-50/80 p-2">
+                <div className="flex items-center justify-between text-[10px] font-semibold text-stone-600">
+                  <span>Tampil di View</span>
+                  <span className="text-[9.5px] font-normal text-stone-400">Independen</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      ['desktop', 'Desktop', Monitor],
+                      ['tablet', 'Tablet', Tablet],
+                      ['mobile', 'Mobile', Smartphone],
+                    ] as const
+                  ).map(([bpKey, bpLabel, Icon]) => {
+                    const isVis = resolveFrame(selected.layout, bpKey, page.canvas, contentBounds).visible;
+                    return (
+                      <button
+                        key={bpKey}
+                        type="button"
+                        onClick={() => setComponentBreakpointVisibility(selected.id, bpKey, !isVis)}
+                        title={
+                          isVis
+                            ? `Sembunyikan "${selected.name}" di ${bpLabel}`
+                            : `Tampilkan "${selected.name}" di ${bpLabel}`
+                        }
+                        className={`flex items-center justify-center gap-1 rounded-lg px-1.5 py-1 text-[10px] font-semibold transition ${
+                          isVis
+                            ? 'bg-[var(--accent)] text-white shadow-xs'
+                            : 'bg-white text-stone-400 ring-1 ring-stone-200 hover:text-stone-700'
+                        }`}
+                      >
+                        <Icon className="h-3 w-3 shrink-0" />
+                        <span>{bpLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             {/* Component Content Controls */}

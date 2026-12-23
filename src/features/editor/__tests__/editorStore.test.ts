@@ -25,10 +25,16 @@ describe('Visual Editor Store', () => {
     expect(resolveFrame(updated.layout, 'mobile').x).toBe(16);
     expect(resolveFrame(updated.layout, 'mobile').width).toBe(358);
 
-    // Undo restores previous state (inherits desktop x cleanly without legacy mobile stub)
+    // Undo restores previous mobile x without altering desktop x
+    const beforeMobileEdit = resolveFrame(
+      useEditorStore.getState().history[useEditorStore.getState().history.length - 1].pages[0]
+        .components[0].layout,
+      'mobile'
+    );
     useEditorStore.getState().undo();
     const afterUndo = useEditorStore.getState().document!.pages[0].components[0];
-    expect(resolveFrame(afterUndo.layout, 'mobile').x).toBe(100);
+    expect(resolveFrame(afterUndo.layout, 'mobile').x).toBe(beforeMobileEdit.x);
+    expect(resolveFrame(afterUndo.layout, 'desktop').x).toBe(100);
 
     // Center-preserving proportional scaling keeps centered elements centered across tablet & mobile
     const canvasDims = useEditorStore.getState().document!.pages[0].canvas;
@@ -167,5 +173,49 @@ describe('Visual Editor Store', () => {
       width: mobileBefore.width,
       height: mobileBefore.height,
     });
+  });
+
+  it('isolates ornaments and layout edits across Desktop, Tablet, and Mobile views', () => {
+    // 1. Adding an ornament on Desktop makes it visible ONLY on Desktop
+    useEditorStore.getState().setBreakpoint('desktop');
+    const desktopOrnament = useEditorStore.getState().addComponent('shape', { name: 'Desktop Frame' })!;
+    expect(resolveFrame(desktopOrnament.layout, 'desktop').visible).toBe(true);
+    expect(resolveFrame(desktopOrnament.layout, 'tablet').visible).toBe(false);
+    expect(resolveFrame(desktopOrnament.layout, 'mobile').visible).toBe(false);
+
+    // 2. Adding an ornament on Mobile makes it visible ONLY on Mobile
+    useEditorStore.getState().setBreakpoint('mobile');
+    const mobileOrnament = useEditorStore.getState().addComponent('shape', { name: 'Mobile Floral' })!;
+    expect(resolveFrame(mobileOrnament.layout, 'mobile').visible).toBe(true);
+    expect(resolveFrame(mobileOrnament.layout, 'desktop').visible).toBe(false);
+    expect(resolveFrame(mobileOrnament.layout, 'tablet').visible).toBe(false);
+
+    // 3. Shared element moved on Desktop MUST NOT move Mobile or Tablet
+    useEditorStore.getState().setComponentBreakpointVisibility(desktopOrnament.id, 'mobile', true);
+    useEditorStore.getState().setComponentBreakpointVisibility(desktopOrnament.id, 'tablet', true);
+    const pageBefore = useEditorStore.getState().document!.pages[0];
+    const sharedBefore = pageBefore.components.find((c) => c.id === desktopOrnament.id)!;
+    const mobileBefore = resolveFrame(sharedBefore.layout, 'mobile', pageBefore.canvas);
+    const tabletBefore = resolveFrame(sharedBefore.layout, 'tablet', pageBefore.canvas);
+
+    useEditorStore.getState().setBreakpoint('desktop');
+    useEditorStore.getState().updateComponentFrame(desktopOrnament.id, { x: 420, y: 260 }, true);
+
+    const pageAfter = useEditorStore.getState().document!.pages[0];
+    const sharedAfter = pageAfter.components.find((c) => c.id === desktopOrnament.id)!;
+    expect(sharedAfter.layout.desktop.x).toBe(420);
+    expect(resolveFrame(sharedAfter.layout, 'mobile', pageAfter.canvas)).toEqual(mobileBefore);
+    expect(resolveFrame(sharedAfter.layout, 'tablet', pageAfter.canvas)).toEqual(tabletBefore);
+
+    // 4. Deleting a shared element on Desktop hides it ONLY on Desktop and keeps Mobile/Tablet intact
+    useEditorStore.getState().setSelectedIds([desktopOrnament.id]);
+    useEditorStore.getState().deleteSelected();
+    const afterDelete = useEditorStore
+      .getState()
+      .document!.pages[0].components.find((c) => c.id === desktopOrnament.id)!;
+    expect(afterDelete).toBeDefined();
+    expect(resolveFrame(afterDelete.layout, 'desktop').visible).toBe(false);
+    expect(resolveFrame(afterDelete.layout, 'mobile').visible).toBe(true);
+    expect(resolveFrame(afterDelete.layout, 'tablet').visible).toBe(true);
   });
 });

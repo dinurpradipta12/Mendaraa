@@ -47,6 +47,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import type { ComponentType, InvitationPage } from '../../core/document/schema';
+import { resolveFrame } from '../../core/document/defaults';
 import { EASING_PRESETS } from '../../core/animation/engine';
 import { parseYouTubeUrl } from '../../core/utils/youtube';
 import { generateId } from '../../core/utils/tokens';
@@ -206,6 +207,7 @@ export function LeftSidebar({
     addComponent,
     toggleLock,
     toggleHide,
+    setComponentBreakpointVisibility,
     reorderLayer,
     groupSelected,
     ungroupSelected,
@@ -898,6 +900,11 @@ export function LeftSidebar({
                 <div className="space-y-1">
                   {sortedLayers.map((cmp) => {
                     const selected = selectedIds.includes(cmp.id);
+                    const visD = resolveFrame(cmp.layout, 'desktop', activePage?.canvas).visible;
+                    const visT = resolveFrame(cmp.layout, 'tablet', activePage?.canvas).visible;
+                    const visM = resolveFrame(cmp.layout, 'mobile', activePage?.canvas).visible;
+                    const visCurrent =
+                      breakpoint === 'desktop' ? visD : breakpoint === 'tablet' ? visT : visM;
                     return (
                       <div
                         key={cmp.id}
@@ -910,7 +917,9 @@ export function LeftSidebar({
                             setSelectedIds([cmp.id]);
                           }
                         }}
-                        className={`flex cursor-pointer items-center justify-between gap-1 rounded-lg border px-2 py-1.5 ${
+                        className={`flex cursor-pointer items-center justify-between gap-1 rounded-lg border px-2 py-1.5 transition-opacity ${
+                          !visCurrent || cmp.hidden ? 'opacity-50' : ''
+                        } ${
                           selected
                             ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)]'
                             : 'border-[var(--line)] bg-white text-[var(--ink-2)] hover:bg-[var(--card-2)]'
@@ -925,9 +934,39 @@ export function LeftSidebar({
                             >
                               {getComponentDisplayLabel(cmp)}
                             </div>
-                            <div className="text-[10px] text-[var(--muted)]">
-                              {cmp.type}
-                              {cmp.groupId ? ' · grouped' : ''}
+                            <div className="flex items-center gap-1 text-[10px] text-[var(--muted)]">
+                              <span>
+                                {cmp.type}
+                                {cmp.groupId ? ' · grp' : ''}
+                              </span>
+                              <span
+                                className="inline-flex items-center gap-0.5"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {(
+                                  [
+                                    ['desktop', 'D', visD],
+                                    ['tablet', 'T', visT],
+                                    ['mobile', 'M', visM],
+                                  ] as const
+                                ).map(([bpKey, letter, active]) => (
+                                  <button
+                                    key={bpKey}
+                                    type="button"
+                                    onClick={() =>
+                                      setComponentBreakpointVisibility(cmp.id, bpKey, !active)
+                                    }
+                                    title={`${active ? 'Tampil' : 'Tersembunyi'} di ${bpKey} — klik untuk toggle`}
+                                    className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded text-[8.5px] font-bold transition ${
+                                      active
+                                        ? 'bg-[var(--accent)]/15 text-[var(--accent-text)]'
+                                        : 'bg-stone-100 text-stone-300 hover:text-stone-500'
+                                    }`}
+                                  >
+                                    {letter}
+                                  </button>
+                                ))}
+                              </span>
                             </div>
                           </div>
                         </div>
