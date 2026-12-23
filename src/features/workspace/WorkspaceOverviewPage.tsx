@@ -74,10 +74,7 @@ export function WorkspaceOverviewPage() {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 pt-2 sm:flex-row sm:items-end">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-text)]">
-            Workspace Undangan Terisolasi
-          </p>
-          <h1 className="mt-1 text-[clamp(26px,2.6vw,36px)] font-semibold leading-[1.08] tracking-[-0.025em] text-[var(--ink)]">
+          <h1 className="text-[clamp(26px,2.6vw,36px)] font-semibold leading-[1.08] tracking-[-0.025em] text-[var(--ink)]">
             {project.name}
           </h1>
           <p className="mt-1 text-xs font-medium text-[var(--muted)]">
