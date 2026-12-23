@@ -1357,11 +1357,35 @@ export function InspectorContent() {
                   />
                   <input
                     type="text"
+                    value={String(p.subheading ?? '')}
+                    onChange={(e) => updateProp('subheading', e.target.value)}
+                    placeholder="Subheading (optional)"
+                    className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                  />
+                  <input
+                    type="text"
                     value={String(p.customQuestion ?? '')}
                     onChange={(e) => updateProp('customQuestion', e.target.value)}
                     placeholder="Custom question (optional)"
                     className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
                   />
+                  <label className="flex items-center justify-between pt-1 text-[11px] text-stone-700">
+                    <span>Tampilkan Ucapan / Komentar Tamu</span>
+                    <input
+                      type="checkbox"
+                      checked={p.showWishes !== false}
+                      onChange={(e) => updateProp('showWishes', e.target.checked)}
+                    />
+                  </label>
+                  {p.showWishes !== false && (
+                    <input
+                      type="text"
+                      value={String(p.wishesHeading ?? 'Ucapan & Doa')}
+                      onChange={(e) => updateProp('wishesHeading', e.target.value)}
+                      placeholder="Judul daftar ucapan (misal: Ucapan & Doa)"
+                      className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                    />
+                  )}
                 </div>
               )}
 

@@ -1777,6 +1777,69 @@ export const repository = {
     return db.rsvps.filter((r) => r.projectId === projectId);
   },
 
+  async listPublicRsvps(input: {
+    projectId?: string;
+    slug?: string;
+  }): Promise<
+    Array<{
+      id: string;
+      respondentName: string;
+      attendance: 'attending' | 'not_attending' | 'maybe';
+      message: string;
+      submittedAt: string;
+    }>
+  > {
+    if (isSupabaseConfigured() && input.slug) {
+      try {
+        const res = await fetch(`/api/public/rsvps/${encodeURIComponent(input.slug)}`);
+        if (res.ok) {
+          const data = (await res.json()) as {
+            wishes?: Array<{
+              id: string;
+              respondentName: string;
+              attendance: 'attending' | 'not_attending' | 'maybe';
+              message: string;
+              submittedAt: string;
+            }>;
+          };
+          if (Array.isArray(data.wishes)) return data.wishes;
+        }
+      } catch {
+        // fall back to local cache below
+      }
+    }
+
+    const db = readLocalDb();
+    return db.rsvps
+      .filter((r) => (input.projectId ? r.projectId === input.projectId : true))
+      .map((r) => ({
+        id: r.id,
+        respondentName: r.respondentName,
+        attendance: r.attendance,
+        message: r.message,
+        submittedAt: r.submittedAt,
+      }));
+  },
+
+  async deleteRsvp(user: AuthUser, projectId: string, rsvpId: string): Promise<void> {
+    const sb = getSupabaseClient();
+    if (sb) {
+      const { error } = await sb
+        .from('rsvp_responses')
+        .delete()
+        .eq('id', rsvpId)
+        .eq('project_id', projectId);
+      if (error) throw new Error(error.message);
+    }
+
+    const db = readLocalDb();
+    const proj = db.projects.find((p) => p.id === projectId && p.ownerId === user.id);
+    if (proj || !sb) {
+      db.rsvps = db.rsvps.filter((r) => !(r.id === rsvpId && r.projectId === projectId));
+      writeLocalDb(db);
+    }
+  },
+
   // --- ANALYTICS ---
   async recordPublicVisit(input: {
     projectId: string;

@@ -692,12 +692,13 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
                 <th className="px-4 py-3">Party Size</th>
                 <th className="px-4 py-3">Message & Notes</th>
                 <th className="px-4 py-3">Submitted</th>
+                <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
               {rsvps.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-stone-400">
+                  <td colSpan={6} className="px-4 py-10 text-center text-stone-400">
                     No RSVP responses received yet.
                   </td>
                 </tr>
@@ -719,6 +720,29 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
                     </td>
                     <td className="px-4 py-3 text-stone-500">
                       {new Date(r.submittedAt).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        title="Hapus RSVP & komentar ini"
+                        aria-label={`Hapus ucapan dari ${r.respondentName}`}
+                        onClick={async () => {
+                          if (!user || !project) return;
+                          if (
+                            !window.confirm(
+                              `Hapus RSVP dan komentar dari "${r.respondentName}"? Komentar juga akan hilang dari halaman undangan.`
+                            )
+                          ) {
+                            return;
+                          }
+                          await repository.deleteRsvp(user, project.id, r.id);
+                          await loadData();
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium text-stone-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Hapus</span>
+                      </button>
                     </td>
                   </tr>
                 ))

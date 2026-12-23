@@ -10,7 +10,11 @@ import {
 } from '../../components/renderer/BackgroundAudioPlayer';
 import { FontLoader } from '../../components/renderer/FontLoader';
 import { PageRenderer } from '../../components/renderer/PageRenderer';
-import type { GuestContextInfo, RsvpSubmissionPayload } from '../../components/renderer/ComponentRenderer';
+import type {
+  GuestContextInfo,
+  PublicRsvpWish,
+  RsvpSubmissionPayload,
+} from '../../components/renderer/ComponentRenderer';
 
 function useResponsiveBreakpoint(): {
   breakpoint: Breakpoint;
@@ -50,6 +54,7 @@ export function PublicInvitationPage() {
   const [resolvedSlug, setResolvedSlug] = useState('');
   const [doc, setDoc] = useState<InvitationDocument | null>(null);
   const [guest, setGuest] = useState<GuestContextInfo | null>(null);
+  const [rsvpWishes, setRsvpWishes] = useState<PublicRsvpWish[]>([]);
   const [opened, setOpened] = useState(false);
 
   // Audio playback state (respects browser autoplay policy via Cover Gate click)
@@ -95,6 +100,13 @@ export function PublicInvitationPage() {
         window.document.title = result.document.publish.seoTitle;
       }
 
+      repository
+        .listPublicRsvps({ projectId: result.projectId, slug: result.slug })
+        .then((wishes) => {
+          if (!cancelled) setRsvpWishes(wishes);
+        })
+        .catch(() => {});
+
       repository.recordPublicVisit({
         projectId: result.projectId,
         slug: result.slug,
@@ -123,12 +135,22 @@ export function PublicInvitationPage() {
   };
 
   const handleSubmitRsvp = async (payload: RsvpSubmissionPayload) => {
-    await repository.submitPublicRsvp({
+    const saved = await repository.submitPublicRsvp({
       projectId,
       slug: resolvedSlug,
       token,
       ...payload,
     });
+    setRsvpWishes((prev) => [
+      {
+        id: saved.id,
+        respondentName: saved.respondentName,
+        attendance: saved.attendance,
+        message: saved.message,
+        submittedAt: saved.submittedAt,
+      },
+      ...prev.filter((w) => w.id !== saved.id),
+    ]);
   };
 
   if (loading) {
@@ -193,6 +215,7 @@ export function PublicInvitationPage() {
             viewportSize={{ width: viewportWidth, height: viewportHeight }}
             seamless
             guest={guest}
+            rsvpWishes={rsvpWishes}
             onOpenCover={handleOpenInvitation}
             onNavigatePage={handleOpenInvitation}
             onSubmitRsvp={handleSubmitRsvp}
@@ -241,6 +264,7 @@ export function PublicInvitationPage() {
                   viewportSize={{ width: viewportWidth, height: viewportHeight }}
                   seamless
                   guest={guest}
+                  rsvpWishes={rsvpWishes}
                   onNavigatePage={(targetIdx) => {
                     window.document
                       .getElementById(`page-${targetIdx}`)

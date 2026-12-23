@@ -459,6 +459,7 @@ export function createWorkerApp() {
       return c.json({ error: 'Either slug or guest token is required' }, 400);
     }
 
+    let insertedId: string | undefined;
     // If Supabase service role is configured, persist directly to rsvp_responses
     if (c.env?.SUPABASE_URL && c.env?.SUPABASE_SERVICE_ROLE_KEY) {
       let projectId: string | null = null;
@@ -493,7 +494,7 @@ export function createWorkerApp() {
         return c.json({ error: 'Published invitation not found' }, 404);
       }
 
-      const insertRes = await supabaseRestFetch(
+      const insertRes = await supabaseRestFetch<Array<{ id: string }>>(
         c.env,
         '/rest/v1/rsvp_responses',
         {
@@ -516,6 +517,7 @@ export function createWorkerApp() {
       if (!insertRes.ok) {
         return c.json({ error: 'Failed to save RSVP response' }, 502);
       }
+      insertedId = insertRes.data?.[0]?.id;
 
       if (guestId) {
         await supabaseRestFetch(
@@ -532,10 +534,59 @@ export function createWorkerApp() {
 
     return c.json({
       ok: true,
+      id: insertedId,
       attendance: payload.attendance,
       guestCount: payload.guestCount,
       submittedAt: new Date().toISOString(),
     });
+  });
+
+  // Public non-PII wishes/comments feed for a published invitation
+  app.get('/api/public/rsvps/:slug', async (c) => {
+    const slug = c.req.param('slug').trim().toLowerCase();
+    if (!/^[a-z0-9-]{2,64}$/.test(slug)) {
+      return c.json({ error: 'Invalid invitation slug' }, 400);
+    }
+
+    if (!c.env?.SUPABASE_URL || !c.env?.SUPABASE_SERVICE_ROLE_KEY) {
+      return c.json({ wishes: [] });
+    }
+
+    const projRes = await supabaseRestFetch<Array<{ id: string }>>(
+      c.env,
+      `/rest/v1/projects?slug=eq.${encodeURIComponent(slug)}&status=eq.published&deleted_at=is.null&select=id`,
+      {},
+      true
+    );
+    const projectId = projRes.data?.[0]?.id;
+    if (!projectId) {
+      return c.json({ wishes: [] });
+    }
+
+    const rsvpRes = await supabaseRestFetch<
+      Array<{
+        id: string;
+        respondent_name: string;
+        attendance: 'attending' | 'not_attending' | 'maybe';
+        message: string | null;
+        submitted_at: string;
+      }>
+    >(
+      c.env,
+      `/rest/v1/rsvp_responses?project_id=eq.${encodeURIComponent(projectId)}&select=id,respondent_name,attendance,message,submitted_at&order=submitted_at.desc&limit=100`,
+      {},
+      true
+    );
+
+    const wishes = (rsvpRes.data ?? []).map((row) => ({
+      id: row.id,
+      respondentName: row.respondent_name,
+      attendance: row.attendance,
+      message: row.message ?? '',
+      submittedAt: row.submitted_at,
+    }));
+
+    return c.json({ wishes });
   });
 
   // Public privacy-minimal analytics event ingestion

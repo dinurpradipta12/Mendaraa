@@ -49,6 +49,14 @@ export interface RsvpSubmissionPayload {
   customAnswers: Record<string, string>;
 }
 
+export interface PublicRsvpWish {
+  id: string;
+  respondentName: string;
+  attendance: 'attending' | 'not_attending' | 'maybe';
+  message: string;
+  submittedAt: string;
+}
+
 interface ComponentRendererProps {
   component: CanvasComponent;
   theme: ThemeConfig;
@@ -57,6 +65,7 @@ interface ComponentRendererProps {
   contentBounds?: ContentBounds;
   mode: 'editor' | 'preview' | 'public';
   guest?: GuestContextInfo | null;
+  rsvpWishes?: PublicRsvpWish[];
   animationPlayKey?: number;
   pageIndex?: number;
   /** Applied inside the animation wrapper so linear animations (Slide Up, etc.) stay screen-aligned. */
@@ -503,12 +512,14 @@ function RsvpBlock({
   theme,
   guest,
   mode,
+  wishes = [],
   onSubmitRsvp,
 }: {
   props: Record<string, unknown>;
   theme: ThemeConfig;
   guest?: GuestContextInfo | null;
   mode: 'editor' | 'preview' | 'public';
+  wishes?: PublicRsvpWish[];
   onSubmitRsvp?: (payload: RsvpSubmissionPayload) => Promise<void>;
 }) {
   const [name, setName] = useState(guest?.displayName ?? '');
@@ -519,6 +530,7 @@ function RsvpBlock({
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [localWishes, setLocalWishes] = useState<PublicRsvpWish[]>([]);
 
   useEffect(() => {
     if (guest?.displayName && !name) {
@@ -528,6 +540,19 @@ function RsvpBlock({
 
   const maxGuests = Number(props.maxGuests ?? 4);
   const customQuestion = String(props.customQuestion ?? '');
+  const showWishes = props.showWishes !== false;
+  const wishesHeading = String(props.wishesHeading ?? 'Ucapan & Doa').trim() || 'Ucapan & Doa';
+
+  // Merge live wishes from server/parent with local optimistic wishes (deduplicated)
+  const mergedWishes: PublicRsvpWish[] = [];
+  const seenWishKey = new Set<string>();
+  for (const w of [...localWishes, ...wishes]) {
+    if (!w.message.trim() && !w.respondentName.trim()) continue;
+    const key = `${w.respondentName.toLowerCase()}::${w.message.trim()}`;
+    if (seenWishKey.has(key)) continue;
+    seenWishKey.add(key);
+    mergedWishes.push(w);
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -539,15 +564,29 @@ function RsvpBlock({
     setSubmitting(true);
     setError(null);
     try {
+      const payload: RsvpSubmissionPayload = {
+        respondentName: name.trim(),
+        attendance,
+        guestCount: attendance === 'not_attending' ? 0 : guestCount,
+        message: message.trim(),
+        customAnswers: customQuestion ? { [customQuestion]: customAnswer } : {},
+      };
       if (onSubmitRsvp) {
-        await onSubmitRsvp({
-          respondentName: name.trim(),
-          attendance,
-          guestCount: attendance === 'not_attending' ? 0 : guestCount,
-          message,
-          customAnswers: customQuestion ? { [customQuestion]: customAnswer } : {},
-        });
+        await onSubmitRsvp(payload);
       }
+      if (payload.message || payload.respondentName) {
+        setLocalWishes((prev) => [
+          {
+            id: `local-${Date.now()}`,
+            respondentName: payload.respondentName,
+            attendance: payload.attendance,
+            message: payload.message,
+            submittedAt: new Date().toISOString(),
+          },
+          ...prev,
+        ]);
+      }
+      setMessage('');
       setSubmitted(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to submit RSVP');
@@ -556,9 +595,12 @@ function RsvpBlock({
     }
   };
 
+  const attendanceLabel = (status: PublicRsvpWish['attendance']) =>
+    status === 'attending' ? 'Hadir' : status === 'maybe' ? 'Mungkin' : 'Berhalangan';
+
   return (
-    <div id="rsvp" className="flex h-full w-full flex-col justify-between text-left">
-      <div>
+    <div id="rsvp" className="flex h-full w-full flex-col overflow-y-auto text-left">
+      <div className="shrink-0">
         <h3
           className="text-lg font-semibold"
           style={{ fontFamily: theme.headingFont, color: theme.textColor }}
@@ -572,7 +614,7 @@ function RsvpBlock({
 
       {submitted ? (
         <div
-          className="my-auto rounded-xl p-4 text-center"
+          className="mt-3 shrink-0 rounded-xl p-4 text-center"
           style={{ backgroundColor: `${theme.secondaryColor}44` }}
         >
           <p className="text-sm font-semibold">Thank you, {name}!</p>
@@ -589,7 +631,7 @@ function RsvpBlock({
           </button>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="mt-3 flex flex-1 flex-col gap-2.5">
+        <form onSubmit={handleSubmit} className="mt-3 flex shrink-0 flex-col gap-2.5">
           <input
             type="text"
             value={name}
@@ -669,12 +711,65 @@ function RsvpBlock({
           <button
             type="submit"
             disabled={submitting || mode === 'editor'}
-            className="mt-auto w-full rounded-lg py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="w-full rounded-lg py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
             style={{ backgroundColor: theme.primaryColor }}
           >
             {submitting ? 'Sending...' : 'Send RSVP'}
           </button>
         </form>
+      )}
+
+      {/* Live Guest Wishes / Comments Wall */}
+      {showWishes && (
+        <div
+          className="mt-3.5 border-t pt-3"
+          style={{ borderColor: `${theme.secondaryColor}99` }}
+        >
+          <div className="mb-2 flex items-center justify-between text-[11px] font-semibold">
+            <span style={{ color: theme.textColor }}>{wishesHeading}</span>
+            <span className="opacity-60">{mergedWishes.length}</span>
+          </div>
+          {mergedWishes.length === 0 ? (
+            <p className="rounded-lg bg-black/[0.03] px-2.5 py-2 text-[11px] opacity-60">
+              {mode === 'editor'
+                ? 'Ucapan & komentar tamu yang masuk akan otomatis tampil di sini.'
+                : 'Belum ada ucapan. Jadilah yang pertama mengirim doa & ucapan!'}
+            </p>
+          ) : (
+            <div className="max-h-44 space-y-2 overflow-y-auto pr-0.5">
+              {mergedWishes.map((w) => (
+                <div
+                  key={w.id}
+                  className="rounded-lg border px-2.5 py-2 text-[11px]"
+                  style={{
+                    borderColor: `${theme.secondaryColor}88`,
+                    backgroundColor: `${theme.surfaceColor}cc`,
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-semibold" style={{ color: theme.textColor }}>
+                      {w.respondentName}
+                    </span>
+                    <span
+                      className="shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium"
+                      style={{
+                        backgroundColor: `${theme.primaryColor}1a`,
+                        color: theme.primaryColor,
+                      }}
+                    >
+                      {attendanceLabel(w.attendance)}
+                    </span>
+                  </div>
+                  {w.message && (
+                    <p className="mt-1 whitespace-pre-wrap leading-relaxed opacity-80">
+                      {w.message}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
@@ -734,6 +829,7 @@ export function ComponentRenderer({
   contentBounds,
   mode,
   guest,
+  rsvpWishes,
   animationPlayKey = 0,
   pageIndex = 0,
   rotation = 0,
@@ -1326,6 +1422,7 @@ export function ComponentRenderer({
           theme={theme}
           guest={guest}
           mode={mode}
+          wishes={rsvpWishes}
           onSubmitRsvp={onSubmitRsvp}
         />
       )}

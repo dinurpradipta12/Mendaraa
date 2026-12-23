@@ -7,6 +7,7 @@ import { getPageContentBounds, resolveFrame } from '../../core/document/defaults
 import {
   ComponentRenderer,
   type GuestContextInfo,
+  type PublicRsvpWish,
   type RsvpSubmissionPayload,
 } from './ComponentRenderer';
 
@@ -16,6 +17,7 @@ interface PageRendererProps {
   breakpoint: Breakpoint;
   mode: 'preview' | 'public';
   guest?: GuestContextInfo | null;
+  rsvpWishes?: PublicRsvpWish[];
   scale?: number;
   /**
    * When provided, renders the page as an exact 1-page = 1-screen viewport:
@@ -40,6 +42,7 @@ export function PageRenderer({
   breakpoint,
   mode,
   guest,
+  rsvpWishes,
   scale = 1,
   viewportSize,
   seamless = false,
@@ -156,6 +159,7 @@ export function PageRenderer({
             contentBounds={contentBounds}
             mode={mode}
             guest={guest}
+            rsvpWishes={rsvpWishes}
             pageIndex={page.order}
             onNavigatePage={onNavigatePage}
             onOpenCover={onOpenCover}
@@ -207,6 +211,7 @@ export function PageRenderer({
                   contentBounds={contentBounds}
                   mode={mode}
                   guest={guest}
+                  rsvpWishes={rsvpWishes}
                   pageIndex={page.order}
                   rotation={frame.rotation}
                   onNavigatePage={onNavigatePage}
