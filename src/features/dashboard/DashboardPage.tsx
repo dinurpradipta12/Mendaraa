@@ -10,14 +10,17 @@ import {
   ExternalLink,
   FileText,
   Globe,
+  KeyRound,
   Paintbrush,
   Pencil,
+  RefreshCw,
   Search,
   Sparkles,
   Trash2,
   Users,
 } from 'lucide-react';
 import type { EventType, ProjectRecord, ProjectStatus } from '../../core/document/schema';
+import { generateClientPin } from '../../core/utils/clientPortalAuth';
 import { SYSTEM_TEMPLATES, type TemplateDefinition } from '../../core/templates/catalog';
 import { repository, type WorkspaceRecord } from '../../services/repository';
 import { getProjectHandle } from '../../core/utils/tokens';
@@ -181,6 +184,22 @@ export function DashboardPage() {
   const [editEventType, setEditEventType] = useState<EventType>('wedding');
   const [editStatus, setEditStatus] = useState<ProjectStatus>('draft');
   const [savingEdit, setSavingEdit] = useState(false);
+
+  // Client Portal PIN management inside Edit Workspace modal
+  const [editPinDraft, setEditPinDraft] = useState('');
+  const [editLastSavedPin, setEditLastSavedPin] = useState<string | null>(null);
+  const [savingEditPin, setSavingEditPin] = useState(false);
+  const [editPinFeedback, setEditPinFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null
+  );
+  const [copiedPinBundle, setCopiedPinBundle] = useState(false);
+
+  useEffect(() => {
+    setEditPinDraft('');
+    setEditLastSavedPin(null);
+    setEditPinFeedback(null);
+    setCopiedPinBundle(false);
+  }, [editTarget?.id]);
 
   const [copiedWorkspaceId, setCopiedWorkspaceId] = useState<string | null>(null);
 
@@ -491,6 +510,48 @@ export function DashboardPage() {
       await loadProjects();
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const handleSaveEditModalPin = async () => {
+    if (!user || !editTarget || !editPinDraft.trim()) return;
+    setSavingEditPin(true);
+    setEditPinFeedback(null);
+    try {
+      const updated = await repository.setProjectClientPin(user, editTarget.id, editPinDraft.trim());
+      const cleanPin = editPinDraft.replace(/\s+/g, '').trim();
+      setEditTarget(updated);
+      setEditLastSavedPin(cleanPin);
+      setEditPinDraft('');
+      setEditPinFeedback({ type: 'ok', text: 'PIN akses klien aktif.' });
+      await loadProjects();
+    } catch (err) {
+      setEditPinFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Gagal menyimpan PIN.',
+      });
+    } finally {
+      setSavingEditPin(false);
+    }
+  };
+
+  const handleDisableEditModalPin = async () => {
+    if (!user || !editTarget) return;
+    setSavingEditPin(true);
+    setEditPinFeedback(null);
+    try {
+      const updated = await repository.setProjectClientPin(user, editTarget.id, null);
+      setEditTarget(updated);
+      setEditLastSavedPin(null);
+      setEditPinFeedback({ type: 'ok', text: 'PIN akses klien dinonaktifkan.' });
+      await loadProjects();
+    } catch (err) {
+      setEditPinFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Gagal menonaktifkan PIN.',
+      });
+    } finally {
+      setSavingEditPin(false);
     }
   };
 
@@ -1026,13 +1087,24 @@ export function DashboardPage() {
                           <span className="truncate">/w/{getProjectHandle(project)}</span>
                           <ExternalLink className="h-3 w-3 shrink-0" />
                         </a>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyWorkspaceUrl(project)}
-                          className="shrink-0 font-semibold text-[var(--accent-text)] hover:underline"
-                        >
-                          {copiedWorkspaceId === project.id ? 'Tersalin!' : 'Copy Link'}
-                        </button>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {project.document.publish.clientPortalEnabled && (
+                            <span
+                              title="PIN akses klien aktif"
+                              className="inline-flex items-center gap-0.5 rounded-full bg-[var(--good-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--good)]"
+                            >
+                              <KeyRound className="h-2.5 w-2.5" />
+                              PIN
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleCopyWorkspaceUrl(project)}
+                            className="shrink-0 font-semibold text-[var(--accent-text)] hover:underline"
+                          >
+                            {copiedWorkspaceId === project.id ? 'Tersalin!' : 'Copy Link'}
+                          </button>
+                        </div>
                       </div>
                     </div>
 
@@ -1272,19 +1344,107 @@ export function DashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-xl bg-[var(--card-2)] p-3 text-xs">
-              <div className="font-semibold text-[var(--ink-2)]">Link Khusus Workspace</div>
-              <div className="mt-1 flex items-center justify-between gap-2">
-                <code className="truncate font-mono text-[11px] text-[var(--muted)]">
-                  {origin}/w/{getProjectHandle(editTarget)}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => handleCopyWorkspaceUrl(editTarget)}
-                  className="shrink-0 rounded-full bg-[var(--card)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)] ring-1 ring-[var(--line-2)] hover:bg-[var(--well)]"
-                >
-                  {copiedWorkspaceId === editTarget.id ? 'Tersalin!' : 'Copy'}
-                </button>
+            <div className="space-y-3 rounded-xl bg-[var(--card-2)] p-3 text-xs">
+              <div>
+                <div className="font-semibold text-[var(--ink-2)]">Link Khusus Workspace</div>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <code className="truncate font-mono text-[11px] text-[var(--muted)]">
+                    {origin}/w/{getProjectHandle(editTarget)}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyWorkspaceUrl(editTarget)}
+                    className="shrink-0 rounded-full bg-[var(--card)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)] ring-1 ring-[var(--line-2)] hover:bg-[var(--well)]"
+                  >
+                    {copiedWorkspaceId === editTarget.id ? 'Tersalin!' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="border-t border-[var(--line)] pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 font-semibold text-[var(--ink-2)]">
+                    <KeyRound className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+                    <span>PIN Akses Klien (Dashboard /w/)</span>
+                  </span>
+                  <span
+                    className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                    style={
+                      editTarget.document.publish.clientPortalEnabled
+                        ? { backgroundColor: 'var(--good-soft)', color: 'var(--good)' }
+                        : { backgroundColor: 'var(--well)', color: 'var(--muted)' }
+                    }
+                  >
+                    {editTarget.document.publish.clientPortalEnabled ? 'Aktif' : 'Nonaktif'}
+                  </span>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={editPinDraft}
+                    onChange={(e) => setEditPinDraft(e.target.value)}
+                    placeholder="4-12 huruf/angka"
+                    className="inv-input h-8 min-w-[140px] flex-1 font-mono text-[11px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setEditPinDraft(generateClientPin(6))}
+                    className="inv-btn-secondary inline-flex h-8 items-center gap-1 px-2.5 text-[11px]"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>Acak 6 Digit</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingEditPin || !editPinDraft.trim()}
+                    onClick={handleSaveEditModalPin}
+                    className="inv-btn-primary h-8 px-3 text-[11px] disabled:opacity-50"
+                  >
+                    {savingEditPin ? '...' : 'Simpan PIN'}
+                  </button>
+                  {editTarget.document.publish.clientPortalEnabled && (
+                    <button
+                      type="button"
+                      disabled={savingEditPin}
+                      onClick={handleDisableEditModalPin}
+                      className="h-8 rounded-full px-2.5 text-[11px] font-semibold text-[var(--bad)] hover:bg-[var(--bad-soft)] disabled:opacity-50"
+                    >
+                      Nonaktifkan
+                    </button>
+                  )}
+                </div>
+                {editLastSavedPin && editTarget.document.publish.clientPortalEnabled && (
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-[var(--good-soft)] px-2.5 py-1.5 text-[11px] text-[var(--good)]">
+                    <span>
+                      PIN: <code className="font-mono font-bold">{editLastSavedPin}</code>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const wsUrl = `${origin}/w/${getProjectHandle(editTarget)}`;
+                        navigator.clipboard
+                          ?.writeText(
+                            `Dashboard Tamu & RSVP (${editTarget.name})\nLink: ${wsUrl}\nPIN: ${editLastSavedPin}`
+                          )
+                          .catch(() => {});
+                        setCopiedPinBundle(true);
+                        window.setTimeout(() => setCopiedPinBundle(false), 1800);
+                      }}
+                      className="rounded-full bg-white px-2 py-0.5 font-semibold text-[var(--ink)] hover:bg-[var(--card-2)]"
+                    >
+                      {copiedPinBundle ? 'Tersalin!' : 'Copy Link + PIN'}
+                    </button>
+                  </div>
+                )}
+                {editPinFeedback && (
+                  <p
+                    className={`mt-1.5 text-[11px] font-medium ${
+                      editPinFeedback.type === 'ok' ? 'text-[var(--good)]' : 'text-[var(--bad)]'
+                    }`}
+                  >
+                    {editPinFeedback.text}
+                  </p>
+                )}
               </div>
             </div>
 

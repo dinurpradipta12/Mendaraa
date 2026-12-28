@@ -1,17 +1,24 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { useAuthStore } from '../../services/authStore';
 import { SlidingPillGroup } from '../../components/ui/SlidingPillGroup';
 
 export function AuthPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { login, register, loading, error, clearError } = useAuthStore();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
+
+  const rawNext = searchParams.get('next') ?? '';
+  const safeNext =
+    rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/auth')
+      ? rawNext
+      : '/dashboard';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,7 +36,7 @@ export function AuthPage() {
       } else {
         await login(email, password);
       }
-      navigate('/dashboard');
+      navigate(safeNext, { replace: true });
     } catch {
       // error is stored in authStore
     }

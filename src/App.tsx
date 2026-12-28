@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from './services/authStore';
 import { repository } from './services/repository';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
@@ -44,6 +44,7 @@ const WorkspaceOverviewPage = lazy(() =>
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, initialized } = useAuthStore();
+  const location = useLocation();
   if (!initialized) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] text-xs text-[var(--muted)]">
@@ -52,7 +53,12 @@ function RequireAuth({ children }: { children: ReactNode }) {
     );
   }
   if (!user) {
-    return <Navigate to="/auth" replace />;
+    const nextPath = `${location.pathname}${location.search}`;
+    const target =
+      nextPath && nextPath !== '/' && !nextPath.startsWith('/auth')
+        ? `/auth?next=${encodeURIComponent(nextPath)}`
+        : '/auth';
+    return <Navigate to={target} replace />;
   }
   return <>{children}</>;
 }
@@ -163,15 +169,8 @@ export function App() {
               <Route path="/projects/:projectId/publish" element={<PublishPage />} />
             </Route>
 
-            {/* Isolated Per-Invitation Workspace Portal — dedicated URL per invitation */}
-            <Route
-              path="/w/:projectId"
-              element={
-                <RequireAuth>
-                  <WorkspacePortalLayout />
-                </RequireAuth>
-              }
-            >
+            {/* Isolated Per-Invitation Workspace Portal — supports Admin session OR Client PIN unlock */}
+            <Route path="/w/:projectId" element={<WorkspacePortalLayout />}>
               <Route index element={<WorkspaceOverviewPage />} />
               <Route path="guests" element={<GuestManagerPage mode="workspace" />} />
               <Route path="publish" element={<PublishPage mode="workspace" />} />

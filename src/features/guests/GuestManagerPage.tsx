@@ -31,10 +31,14 @@ import { buildGuestInvitationPath, getProjectHandle } from '../../core/utils/tok
 import { repository } from '../../services/repository';
 import { useAuthStore } from '../../services/authStore';
 import { ModalDialog } from '../../components/ui/ModalDialog';
+import { useWorkspacePortal } from '../workspace/WorkspacePortalContext';
 
 export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspace' }) {
   const { projectId } = useParams<{ projectId: string }>();
   const { user } = useAuthStore();
+  const portal = useWorkspacePortal();
+  const isClientMode =
+    mode === 'workspace' && portal?.accessMode === 'client' && Boolean(portal.clientToken);
 
   const [project, setProject] = useState<ProjectRecord | null>(null);
   const [guests, setGuests] = useState<GuestRecord[]>([]);
@@ -68,8 +72,32 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
       ? window.location.origin
       : import.meta.env.VITE_APP_BASE_URL || 'https://mendaraa.com';
 
+  const handleClientError = (err: unknown) => {
+    const status = (err as { status?: number } | null)?.status;
+    if (status === 401 && portal) {
+      portal.lockClientSession();
+    }
+  };
+
   const loadData = async () => {
-    if (!user || !projectId) return;
+    if (!projectId) return;
+    if (isClientMode && portal?.clientToken) {
+      try {
+        const summary = await repository.getClientWorkspaceSummary(projectId, portal.clientToken);
+        setProject(summary.project);
+        setGuests(summary.guests);
+        setRsvps(summary.rsvps);
+        setShareTemplate(
+          summary.project.document.publish.shareMessageTemplate || DEFAULT_SHARE_MESSAGE_TEMPLATE
+        );
+        portal.refreshProject(summary.project);
+      } catch (err) {
+        handleClientError(err);
+      }
+      return;
+    }
+
+    if (!user) return;
     const p = await repository.getProject(user, projectId);
     setProject(p);
     if (!p) {
@@ -88,7 +116,7 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
 
   useEffect(() => {
     loadData();
-  }, [user, projectId]);
+  }, [user, projectId, isClientMode, portal?.clientToken]);
 
   const groups = useMemo(
     () => ['all', ...Array.from(new Set(guests.map((g) => g.groupName || 'General')))],
@@ -126,8 +154,8 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
 
   const handleAddManual = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !project || !fullName.trim()) return;
-    await repository.addGuestsBulk(user, project.id, [
+    if (!project || !fullName.trim()) return;
+    const rows = [
       {
         fullName: fullName.trim(),
         displayName: displayName.trim() || fullName.trim(),
@@ -135,13 +163,24 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
         phone: phone.trim(),
         groupName: groupName.trim() || 'General',
       },
-    ]);
-    setFullName('');
-    setDisplayName('');
-    setEmail('');
-    setPhone('');
-    setAddOpen(false);
-    await loadData();
+    ];
+    try {
+      if (isClientMode && portal?.clientToken && projectId) {
+        await repository.clientAddGuestsBulk(projectId, portal.clientToken, rows);
+      } else if (user) {
+        await repository.addGuestsBulk(user, project.id, rows);
+      } else {
+        return;
+      }
+      setFullName('');
+      setDisplayName('');
+      setEmail('');
+      setPhone('');
+      setAddOpen(false);
+      await loadData();
+    } catch (err) {
+      handleClientError(err);
+    }
   };
 
   const handleDownloadTemplate = () => {
@@ -166,23 +205,30 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
   };
 
   const handleConfirmCsvImport = async () => {
-    if (!user || !project || !validationReport || validationReport.validRows.length === 0) return;
-    await repository.addGuestsBulk(
-      user,
-      project.id,
-      validationReport.validRows.map((r) => ({
-        fullName: r.fullName,
-        displayName: r.displayName,
-        email: r.email,
-        phone: r.phone,
-        groupName: r.groupName,
-      }))
-    );
-    setImportSummary(
-      `Imported ${validationReport.validRows.length} guests (${validationReport.duplicateRows.length} duplicates skipped, ${validationReport.errorRows.length} errors).`
-    );
-    setParsedCsv(null);
-    await loadData();
+    if (!project || !validationReport || validationReport.validRows.length === 0) return;
+    const rows = validationReport.validRows.map((r) => ({
+      fullName: r.fullName,
+      displayName: r.displayName,
+      email: r.email,
+      phone: r.phone,
+      groupName: r.groupName,
+    }));
+    try {
+      if (isClientMode && portal?.clientToken && projectId) {
+        await repository.clientAddGuestsBulk(projectId, portal.clientToken, rows);
+      } else if (user) {
+        await repository.addGuestsBulk(user, project.id, rows);
+      } else {
+        return;
+      }
+      setImportSummary(
+        `Imported ${validationReport.validRows.length} guests (${validationReport.duplicateRows.length} duplicates skipped, ${validationReport.errorRows.length} errors).`
+      );
+      setParsedCsv(null);
+      await loadData();
+    } catch (err) {
+      handleClientError(err);
+    }
   };
 
   const handleExportCsv = () => {
@@ -217,15 +263,29 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
     });
   };
 
+  const markGuestSent = async (guest: GuestRecord) => {
+    if (guest.invitationStatus !== 'pending') return;
+    try {
+      if (isClientMode && portal?.clientToken && projectId) {
+        await repository.clientUpdateGuest(projectId, portal.clientToken, guest.id, {
+          invitationStatus: 'sent',
+        });
+        await loadData();
+      } else if (user) {
+        await repository.updateGuest(user, guest.id, { invitationStatus: 'sent' });
+        await loadData();
+      }
+    } catch (err) {
+      handleClientError(err);
+    }
+  };
+
   const copyGuestInvitation = async (guest: GuestRecord) => {
     const message = getFormattedInvitationMessage(guest);
     await navigator.clipboard?.writeText(message).catch(() => {});
     setCopiedId(guest.id);
     setCopiedMode('message');
-    if (user && guest.invitationStatus === 'pending') {
-      await repository.updateGuest(user, guest.id, { invitationStatus: 'sent' });
-      await loadData();
-    }
+    await markGuestSent(guest);
     setTimeout(() => {
       setCopiedId(null);
       setCopiedMode(null);
@@ -237,10 +297,7 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
     await navigator.clipboard?.writeText(url).catch(() => {});
     setCopiedId(guest.id);
     setCopiedMode('link');
-    if (user && guest.invitationStatus === 'pending') {
-      await repository.updateGuest(user, guest.id, { invitationStatus: 'sent' });
-      await loadData();
-    }
+    await markGuestSent(guest);
     setTimeout(() => {
       setCopiedId(null);
       setCopiedMode(null);
@@ -248,20 +305,38 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
   };
 
   const handleSaveShareTemplate = async () => {
-    if (!user || !project) return;
+    if (!project) return;
     setSavingTemplate(true);
     try {
-      const updatedDoc = {
-        ...project.document,
-        publish: {
-          ...project.document.publish,
-          shareMessageTemplate: shareTemplate,
-        },
-      };
-      const saved = await repository.saveProjectDocument(user, project.id, updatedDoc);
-      setProject(saved);
+      if (isClientMode && portal?.clientToken && projectId) {
+        await repository.clientSaveShareTemplate(projectId, portal.clientToken, shareTemplate);
+        setProject({
+          ...project,
+          document: {
+            ...project.document,
+            publish: {
+              ...project.document.publish,
+              shareMessageTemplate: shareTemplate,
+            },
+          },
+        });
+      } else if (user) {
+        const updatedDoc = {
+          ...project.document,
+          publish: {
+            ...project.document.publish,
+            shareMessageTemplate: shareTemplate,
+          },
+        };
+        const saved = await repository.saveProjectDocument(user, project.id, updatedDoc);
+        setProject(saved);
+      } else {
+        return;
+      }
       setTemplateSaved(true);
       setTimeout(() => setTemplateSaved(false), 2000);
+    } catch (err) {
+      handleClientError(err);
     } finally {
       setSavingTemplate(false);
     }
@@ -547,12 +622,7 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={async () => {
-                              if (user && g.invitationStatus === 'pending') {
-                                await repository.updateGuest(user, g.id, {
-                                  invitationStatus: 'sent',
-                                });
-                                await loadData();
-                              }
+                              await markGuestSent(g);
                             }}
                             className="inline-flex h-7 items-center rounded-full px-3 text-[11px] font-semibold transition-opacity hover:opacity-85"
                             style={{ backgroundColor: 'var(--good-soft)', color: 'var(--good)' }}
@@ -589,9 +659,22 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
                             type="button"
                             aria-label={`Delete ${g.fullName}`}
                             onClick={async () => {
-                              if (!user) return;
-                              await repository.deleteGuest(user, g.id);
-                              await loadData();
+                              try {
+                                if (isClientMode && portal?.clientToken && projectId) {
+                                  await repository.clientDeleteGuest(
+                                    projectId,
+                                    portal.clientToken,
+                                    g.id
+                                  );
+                                } else if (user) {
+                                  await repository.deleteGuest(user, g.id);
+                                } else {
+                                  return;
+                                }
+                                await loadData();
+                              } catch (err) {
+                                handleClientError(err);
+                              }
                             }}
                             className="rounded-full p-1.5 text-[var(--muted)] hover:bg-[var(--bad-soft)] hover:text-[var(--bad)]"
                           >
@@ -761,7 +844,7 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
                         title="Hapus RSVP & komentar ini"
                         aria-label={`Hapus ucapan dari ${r.respondentName}`}
                         onClick={async () => {
-                          if (!user || !project) return;
+                          if (!project) return;
                           if (
                             !window.confirm(
                               `Hapus RSVP dan komentar dari "${r.respondentName}"? Komentar juga akan hilang dari halaman undangan.`
@@ -769,8 +852,22 @@ export function GuestManagerPage({ mode = 'admin' }: { mode?: 'admin' | 'workspa
                           ) {
                             return;
                           }
-                          await repository.deleteRsvp(user, project.id, r.id);
-                          await loadData();
+                          try {
+                            if (isClientMode && portal?.clientToken && projectId) {
+                              await repository.clientDeleteRsvp(
+                                projectId,
+                                portal.clientToken,
+                                r.id
+                              );
+                            } else if (user) {
+                              await repository.deleteRsvp(user, project.id, r.id);
+                            } else {
+                              return;
+                            }
+                            await loadData();
+                          } catch (err) {
+                            handleClientError(err);
+                          }
                         }}
                         className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium text-stone-500 transition-colors hover:bg-rose-50 hover:text-rose-600"
                       >

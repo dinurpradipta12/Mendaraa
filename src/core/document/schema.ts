@@ -351,6 +351,9 @@ export const PublishConfigSchema = z.object({
   shareMessageTemplate: z.string().optional(),
   desktopViewEnabled: z.boolean().default(true).optional(),
   tabletViewEnabled: z.boolean().default(true).optional(),
+  clientPortalEnabled: z.boolean().default(false).optional(),
+  clientPortalPinHash: z.string().optional(),
+  clientPortalPinSalt: z.string().optional(),
 });
 export type PublishConfig = z.infer<typeof PublishConfigSchema>;
 

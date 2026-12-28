@@ -22,7 +22,13 @@ import {
   type TemplateLicenseMetadata,
   type TemplateVersionRecord,
 } from '../core/importer/types';
-import { coupleSlugify, generateId, generateSecureToken, guestSlugify, slugify } from '../core/utils/tokens';
+import { coupleSlugify, generateId, generateSecureToken, getProjectHandle, guestSlugify, slugify } from '../core/utils/tokens';
+import {
+  hashClientPin,
+  stripClientPortalSecrets,
+  validateClientPinFormat,
+  verifyClientPin,
+} from '../core/utils/clientPortalAuth';
 import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
 import {
   fileToOptimizedDataUrl,
@@ -1050,6 +1056,8 @@ export const repository = {
       updatedAt: now,
     };
 
+    const publicSnapshotDoc = stripClientPortalSecrets(updatedDoc);
+
     const sb = getSupabaseClient();
     if (sb) {
       const seoJson = {
@@ -1060,12 +1068,22 @@ export const repository = {
       const { data: pubRpcRow, error: pubRpcErr } = await sb.rpc('publish_project_atomic', {
         p_project_id: project.id,
         p_slug: cleanSlug,
-        p_document_json: updatedDoc,
+        p_document_json: publicSnapshotDoc,
         p_seo_json: seoJson,
       });
       if (!pubRpcErr && pubRpcRow) {
         const row = Array.isArray(pubRpcRow) ? pubRpcRow[0] : pubRpcRow;
         if (row) {
+          // Ensure projects.document_json retains Client Portal PIN config while publication_versions stays clean
+          if (
+            updatedDoc.publish.clientPortalPinHash ||
+            updatedDoc.publish.clientPortalEnabled
+          ) {
+            await sb
+              .from('projects')
+              .update({ document_json: updatedDoc })
+              .eq('id', project.id);
+          }
           const rec: ProjectRecord = {
             ...project,
             slug: row.slug,
@@ -1079,7 +1097,7 @@ export const repository = {
           await idbSavePublishedSnapshot(cleanSlug, {
             projectId: project.id,
             slug: cleanSlug,
-            document: structuredClone(updatedDoc),
+            document: structuredClone(publicSnapshotDoc),
             publishedAt: rec.publishedAt ?? now,
           });
           return rec;
@@ -1093,7 +1111,7 @@ export const repository = {
           project_id: project.id,
           version_number: nextVersion,
           slug: cleanSlug,
-          snapshot_json: updatedDoc,
+          snapshot_json: publicSnapshotDoc,
           seo_json: seoJson,
           published_by: user.id,
         })
@@ -1127,7 +1145,7 @@ export const repository = {
       await idbSavePublishedSnapshot(cleanSlug, {
         projectId: project.id,
         slug: cleanSlug,
-        document: structuredClone(updatedDoc),
+        document: structuredClone(publicSnapshotDoc),
         publishedAt: now,
       });
       return rec;
@@ -1161,7 +1179,7 @@ export const repository = {
     const snapshot = {
       projectId: updated.id,
       slug: cleanSlug,
-      document: structuredClone(updatedDoc),
+      document: structuredClone(publicSnapshotDoc),
       publishedAt: now,
     };
 
@@ -1247,7 +1265,7 @@ export const repository = {
           return {
             slug: payload.slug,
             projectId: payload.document.projectId,
-            document: migrateDocument(payload.document),
+            document: migrateDocument(stripClientPortalSecrets(payload.document)),
             guest: null,
           };
         }
@@ -1267,7 +1285,7 @@ export const repository = {
             return {
               slug: payload.slug,
               projectId: payload.document.projectId,
-              document: migrateDocument(payload.document),
+              document: migrateDocument(stripClientPortalSecrets(payload.document)),
               guest: null,
             };
           }
@@ -1287,7 +1305,7 @@ export const repository = {
         return {
           slug: idbFallback.slug,
           projectId: idbFallback.projectId,
-          document: migrateDocument(idbFallback.document),
+          document: migrateDocument(stripClientPortalSecrets(idbFallback.document)),
           guest: null,
         };
       }
@@ -1306,7 +1324,7 @@ export const repository = {
     return {
       slug: snap.slug,
       projectId: snap.projectId,
-      document: migrateDocument(snap.document),
+      document: migrateDocument(stripClientPortalSecrets(snap.document)),
       guest: null,
     };
   },
@@ -1331,7 +1349,7 @@ export const repository = {
           return {
             slug: payload.slug,
             projectId: payload.document.projectId,
-            document: migrateDocument(payload.document),
+            document: migrateDocument(stripClientPortalSecrets(payload.document)),
             guest: payload.guest,
           };
         }
@@ -1355,7 +1373,7 @@ export const repository = {
             return {
               slug: payload.slug,
               projectId: payload.document.projectId,
-              document: migrateDocument(payload.document),
+              document: migrateDocument(stripClientPortalSecrets(payload.document)),
               guest: payload.guest,
             };
           }
@@ -1416,7 +1434,7 @@ export const repository = {
     return {
       slug: snap.slug,
       projectId: snap.projectId,
-      document: migrateDocument(snap.document),
+      document: migrateDocument(stripClientPortalSecrets(snap.document)),
       guest: {
         displayName: guest.displayName,
         groupName: guest.groupName,
@@ -1453,7 +1471,7 @@ export const repository = {
           return {
             slug: payload.slug,
             projectId: payload.document.projectId,
-            document: migrateDocument(payload.document),
+            document: migrateDocument(stripClientPortalSecrets(payload.document)),
             guest: payload.guest,
           };
         }
@@ -1477,7 +1495,7 @@ export const repository = {
             return {
               slug: payload.slug,
               projectId: payload.document.projectId,
-              document: migrateDocument(payload.document),
+              document: migrateDocument(stripClientPortalSecrets(payload.document)),
               guest: payload.guest,
             };
           }
@@ -2882,7 +2900,460 @@ export const repository = {
       // ignore
     }
   },
+
+  // --- CLIENT WORKSPACE PORTAL (PIN-based access without Admin login) ---
+  async setProjectClientPin(
+    user: AuthUser,
+    projectId: string,
+    pin: string | null
+  ): Promise<ProjectRecord> {
+    const existing = await this.getProject(user, projectId);
+    if (!existing) throw new Error('Workspace tidak ditemukan atau Anda tidak memiliki akses.');
+
+    const nextPublish = { ...existing.document.publish };
+    if (!pin || !pin.trim()) {
+      nextPublish.clientPortalEnabled = false;
+      delete nextPublish.clientPortalPinHash;
+      delete nextPublish.clientPortalPinSalt;
+    } else {
+      const check = validateClientPinFormat(pin);
+      if (!check.valid) {
+        throw new Error(check.error || 'Format PIN tidak valid.');
+      }
+      const salt = generateSecureToken(16);
+      const pinHash = await hashClientPin(check.normalized, salt);
+      nextPublish.clientPortalEnabled = true;
+      nextPublish.clientPortalPinHash = pinHash;
+      nextPublish.clientPortalPinSalt = salt;
+    }
+
+    const updatedDoc: InvitationDocument = {
+      ...existing.document,
+      publish: nextPublish,
+      updatedAt: new Date().toISOString(),
+    };
+
+    return this.saveProjectDocument(user, existing.id, updatedDoc);
+  },
+
+  async getClientWorkspaceInfo(handle: string): Promise<{
+    exists: boolean;
+    name: string;
+    eventType: EventType;
+    status: ProjectStatus;
+    slug: string | null;
+    pinEnabled: boolean;
+  } | null> {
+    const cleanHandle = handle.trim();
+    if (!cleanHandle) return null;
+
+    if (isSupabaseConfigured()) {
+      const res = await fetch(`/api/workspace/${encodeURIComponent(cleanHandle)}/info`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (res.status === 404 || res.status === 400) return null;
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw createHttpError(err.error || 'Gagal memuat informasi workspace.', res.status);
+      }
+      return (await res.json()) as {
+        exists: boolean;
+        name: string;
+        eventType: EventType;
+        status: ProjectStatus;
+        slug: string | null;
+        pinEnabled: boolean;
+      };
+    }
+
+    const proj = await findLocalProjectByHandle(cleanHandle);
+    if (!proj) return null;
+    const pinEnabled = Boolean(
+      proj.document.publish.clientPortalEnabled &&
+        proj.document.publish.clientPortalPinHash &&
+        proj.document.publish.clientPortalPinSalt
+    );
+    return {
+      exists: true,
+      name: proj.name,
+      eventType: proj.eventType,
+      status: proj.status,
+      slug: proj.slug,
+      pinEnabled,
+    };
+  },
+
+  async unlockClientWorkspace(
+    handle: string,
+    pin: string
+  ): Promise<{
+    token: string;
+    expiresAt: string;
+    project: ProjectRecord;
+  }> {
+    const cleanHandle = handle.trim();
+    if (isSupabaseConfigured()) {
+      const res = await fetch(`/api/workspace/${encodeURIComponent(cleanHandle)}/unlock`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+        throw createHttpError(
+          err.error || 'PIN tidak sesuai.',
+          res.status,
+          err.code
+        );
+      }
+      return (await res.json()) as {
+        token: string;
+        expiresAt: string;
+        project: ProjectRecord;
+      };
+    }
+
+    const check = validateClientPinFormat(pin);
+    if (!check.valid) throw createHttpError(check.error || 'Format PIN tidak valid.', 400);
+    const proj = await findLocalProjectByHandle(cleanHandle);
+    if (!proj) throw createHttpError('Workspace tidak ditemukan.', 404);
+    const pub = proj.document.publish;
+    if (!pub.clientPortalEnabled || !pub.clientPortalPinHash || !pub.clientPortalPinSalt) {
+      throw createHttpError(
+        'PIN akses klien belum diaktifkan oleh admin untuk workspace ini.',
+        403,
+        'PIN_NOT_CONFIGURED'
+      );
+    }
+    const ok = await verifyClientPin(check.normalized, pub.clientPortalPinSalt, pub.clientPortalPinHash);
+    if (!ok) {
+      throw createHttpError('PIN tidak sesuai. Periksa kembali PIN dari admin.', 401, 'INVALID_PIN');
+    }
+    const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+    const token = `local:${proj.id}:${pub.clientPortalPinHash.slice(0, 16)}:${Date.now() + 12 * 60 * 60 * 1000}`;
+    return {
+      token,
+      expiresAt,
+      project: {
+        ...proj,
+        ownerId: '',
+        workspaceId: '',
+        document: stripClientPortalSecrets(proj.document),
+      },
+    };
+  },
+
+  async getClientWorkspaceSummary(
+    handle: string,
+    token: string
+  ): Promise<{
+    project: ProjectRecord;
+    guests: GuestRecord[];
+    rsvps: RsvpRecord[];
+    analytics: AnalyticsSummary;
+  }> {
+    const cleanHandle = handle.trim();
+    if (isSupabaseConfigured()) {
+      const res = await fetch(`/api/workspace/${encodeURIComponent(cleanHandle)}/summary`, {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw createHttpError(err.error || 'Sesi PIN berakhir atau tidak valid.', res.status);
+      }
+      return (await res.json()) as {
+        project: ProjectRecord;
+        guests: GuestRecord[];
+        rsvps: RsvpRecord[];
+        analytics: AnalyticsSummary;
+      };
+    }
+
+    const proj = await assertLocalClientToken(cleanHandle, token);
+    const db = readLocalDb();
+    const guests = db.guests
+      .filter((g) => g.projectId === proj.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const rsvps = db.rsvps.filter((r) => r.projectId === proj.id);
+    const events = db.analytics.filter((e) => e.projectId === proj.id);
+    const visitEvents = events.filter(
+      (e) => e.eventType === 'page_view' || e.eventType === 'guest_view'
+    );
+    const uniqueHashes = new Set(visitEvents.map((e) => e.visitorHash));
+    const devices = { mobile: 0, tablet: 0, desktop: 0 };
+    for (const e of visitEvents) {
+      if (e.deviceCategory === 'mobile') devices.mobile += 1;
+      else if (e.deviceCategory === 'tablet') devices.tablet += 1;
+      else if (e.deviceCategory === 'desktop') devices.desktop += 1;
+    }
+    return {
+      project: {
+        ...proj,
+        ownerId: '',
+        workspaceId: '',
+        document: stripClientPortalSecrets(proj.document),
+      },
+      guests,
+      rsvps,
+      analytics: {
+        totalVisits: visitEvents.length,
+        uniqueVisits: uniqueHashes.size,
+        guestLinkVisits: visitEvents.filter((e) => e.eventType === 'guest_view').length,
+        rsvpTotal: rsvps.length,
+        attendingCount: rsvps.filter((r) => r.attendance === 'attending').length,
+        notAttendingCount: rsvps.filter((r) => r.attendance === 'not_attending').length,
+        maybeCount: rsvps.filter((r) => r.attendance === 'maybe').length,
+        totalAttendees: rsvps
+          .filter((r) => r.attendance === 'attending')
+          .reduce((acc, r) => acc + r.guestCount, 0),
+        devices,
+        recentEvents: events.slice(0, 20).map((e) => ({
+          id: e.id,
+          eventType: e.eventType,
+          deviceCategory: e.deviceCategory,
+          createdAt: e.createdAt,
+        })),
+      },
+    };
+  },
+
+  async clientAddGuestsBulk(
+    handle: string,
+    token: string,
+    rows: Array<{
+      fullName: string;
+      displayName?: string;
+      email?: string;
+      phone?: string;
+      groupName?: string;
+    }>
+  ): Promise<GuestRecord[]> {
+    const cleanHandle = handle.trim();
+    if (isSupabaseConfigured()) {
+      const res = await fetch(`/api/workspace/${encodeURIComponent(cleanHandle)}/guests/bulk`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ rows }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw createHttpError(err.error || 'Gagal menambahkan tamu.', res.status);
+      }
+      const data = (await res.json()) as { guests: GuestRecord[] };
+      return data.guests;
+    }
+
+    const proj = await assertLocalClientToken(cleanHandle, token);
+    const now = new Date().toISOString();
+    const created: GuestRecord[] = rows.map((r) => ({
+      id: crypto.randomUUID ? crypto.randomUUID() : generateId('gst'),
+      projectId: proj.id,
+      fullName: r.fullName.trim(),
+      displayName: (r.displayName || r.fullName).trim(),
+      email: (r.email || '').trim(),
+      phone: (r.phone || '').trim(),
+      groupName: (r.groupName || 'General').trim(),
+      invitationStatus: 'pending',
+      rsvpStatus: 'pending',
+      token: generateSecureToken(24),
+      customFields: {},
+      createdAt: now,
+    }));
+    const db = readLocalDb();
+    db.guests.unshift(...created);
+    writeLocalDb(db);
+    return created;
+  },
+
+  async clientUpdateGuest(
+    handle: string,
+    token: string,
+    guestId: string,
+    patch: Partial<
+      Pick<GuestRecord, 'fullName' | 'displayName' | 'email' | 'phone' | 'groupName' | 'invitationStatus'>
+    >
+  ): Promise<void> {
+    const cleanHandle = handle.trim();
+    if (isSupabaseConfigured()) {
+      const res = await fetch(
+        `/api/workspace/${encodeURIComponent(cleanHandle)}/guests/${encodeURIComponent(guestId)}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(patch),
+        }
+      );
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw createHttpError(err.error || 'Gagal memperbarui data tamu.', res.status);
+      }
+      return;
+    }
+
+    const proj = await assertLocalClientToken(cleanHandle, token);
+    const db = readLocalDb();
+    const idx = db.guests.findIndex((g) => g.id === guestId && g.projectId === proj.id);
+    if (idx !== -1) {
+      db.guests[idx] = { ...db.guests[idx], ...patch };
+      writeLocalDb(db);
+    }
+  },
+
+  async clientDeleteGuest(handle: string, token: string, guestId: string): Promise<void> {
+    const cleanHandle = handle.trim();
+    if (isSupabaseConfigured()) {
+      const res = await fetch(
+        `/api/workspace/${encodeURIComponent(cleanHandle)}/guests/${encodeURIComponent(guestId)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw createHttpError(err.error || 'Gagal menghapus tamu.', res.status);
+      }
+      return;
+    }
+
+    const proj = await assertLocalClientToken(cleanHandle, token);
+    const db = readLocalDb();
+    db.guests = db.guests.filter((g) => !(g.id === guestId && g.projectId === proj.id));
+    writeLocalDb(db);
+  },
+
+  async clientDeleteRsvp(handle: string, token: string, rsvpId: string): Promise<void> {
+    const cleanHandle = handle.trim();
+    if (isSupabaseConfigured()) {
+      const res = await fetch(
+        `/api/workspace/${encodeURIComponent(cleanHandle)}/rsvps/${encodeURIComponent(rsvpId)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw createHttpError(err.error || 'Gagal menghapus RSVP.', res.status);
+      }
+      return;
+    }
+
+    const proj = await assertLocalClientToken(cleanHandle, token);
+    const db = readLocalDb();
+    db.rsvps = db.rsvps.filter((r) => !(r.id === rsvpId && r.projectId === proj.id));
+    writeLocalDb(db);
+  },
+
+  async clientSaveShareTemplate(
+    handle: string,
+    token: string,
+    shareMessageTemplate: string
+  ): Promise<void> {
+    const cleanHandle = handle.trim();
+    if (isSupabaseConfigured()) {
+      const res = await fetch(
+        `/api/workspace/${encodeURIComponent(cleanHandle)}/share-template`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ shareMessageTemplate }),
+        }
+      );
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw createHttpError(err.error || 'Gagal menyimpan template pesan.', res.status);
+      }
+      return;
+    }
+
+    const proj = await assertLocalClientToken(cleanHandle, token);
+    const now = new Date().toISOString();
+    const updated: ProjectRecord = {
+      ...proj,
+      document: {
+        ...proj.document,
+        publish: {
+          ...proj.document.publish,
+          shareMessageTemplate,
+        },
+        updatedAt: now,
+      },
+      updatedAt: now,
+    };
+    await idbSaveProject(proj.id, updated);
+    const db = readLocalDb();
+    const idx = db.projects.findIndex((p) => p.id === proj.id);
+    if (idx !== -1) {
+      db.projects[idx] = updated;
+      writeLocalDb(db);
+    }
+  },
 };
+
+function createHttpError(message: string, status: number, code?: string): Error & { status: number; code?: string } {
+  const err = new Error(message) as Error & { status: number; code?: string };
+  err.status = status;
+  if (code) err.code = code;
+  return err;
+}
+
+async function findLocalProjectByHandle(handle: string): Promise<ProjectRecord | null> {
+  const cleanKey = handle.trim().toLowerCase();
+  const db = readLocalDb();
+  const allIdb = await idbListProjects<ProjectRecord>();
+  const combined = new Map<string, ProjectRecord>();
+  for (const p of db.projects) combined.set(p.id, p);
+  for (const p of allIdb) {
+    const cur = combined.get(p.id);
+    if (!cur || (p.updatedAt >= cur.updatedAt && p.versionNumber >= cur.versionNumber)) {
+      combined.set(p.id, p);
+    }
+  }
+  const all = Array.from(combined.values());
+  const found =
+    all.find((p) => p.id === handle) ??
+    all.find((p) => p.slug && p.slug.toLowerCase() === cleanKey) ??
+    all.find((p) => getProjectHandle(p).toLowerCase() === cleanKey) ??
+    all.find((p) => coupleSlugify(p.name) === cleanKey) ??
+    null;
+  return found ? { ...found, document: migrateDocument(found.document) } : null;
+}
+
+async function assertLocalClientToken(handle: string, token: string): Promise<ProjectRecord> {
+  const proj = await findLocalProjectByHandle(handle);
+  if (!proj) throw createHttpError('Workspace tidak ditemukan.', 404);
+  const parts = token.split(':');
+  if (parts.length !== 4 || parts[0] !== 'local') {
+    throw createHttpError('Sesi PIN tidak valid.', 401);
+  }
+  const [, pid, pfx, expStr] = parts;
+  const exp = Number(expStr);
+  const pub = proj.document.publish;
+  if (
+    pid !== proj.id ||
+    !Number.isFinite(exp) ||
+    Date.now() > exp ||
+    !pub.clientPortalEnabled ||
+    !pub.clientPortalPinHash ||
+    pub.clientPortalPinHash.slice(0, 16) !== pfx
+  ) {
+    throw createHttpError('Sesi PIN berakhir atau tidak valid.', 401);
+  }
+  return proj;
+}
 
 function bumpPatchVersion(version: string): string {
   const parts = version.split('.').map((n) => parseInt(n, 10));

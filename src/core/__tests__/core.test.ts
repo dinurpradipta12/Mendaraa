@@ -25,6 +25,13 @@ import {
 import { parseYouTubeUrl } from '../utils/youtube';
 import { sanitizeCustomHtmlForSandbox } from '../utils/sanitize';
 import { generateSecureToken, slugify } from '../utils/tokens';
+import {
+  generateClientPin,
+  hashClientPin,
+  stripClientPortalSecrets,
+  validateClientPinFormat,
+  verifyClientPin,
+} from '../utils/clientPortalAuth';
 import { resolveAnimation } from '../animation/engine';
 import {
   buildWhatsAppShareUrl,
@@ -274,5 +281,32 @@ describe('Security, YouTube, Tokens & Animation Engine', () => {
 
     const waUrl = buildWhatsAppShareUrl(msg, '081234567890');
     expect(waUrl).toContain('https://wa.me/6281234567890?text=');
+  });
+
+  it('generates, validates, hashes, verifies, and strips client portal PIN secrets', async () => {
+    const generated = generateClientPin(6);
+    expect(generated).toMatch(/^\d{6}$/);
+    expect(validateClientPinFormat(generated).valid).toBe(true);
+    expect(validateClientPinFormat('12').valid).toBe(false);
+    expect(validateClientPinFormat('bad-pin!').valid).toBe(false);
+    expect(validateClientPinFormat(' 48 29 10 ').normalized).toBe('482910');
+
+    const salt = generateSecureToken(16);
+    const hash = await hashClientPin('482910', salt);
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(await verifyClientPin('482910', salt, hash)).toBe(true);
+    expect(await verifyClientPin('000000', salt, hash)).toBe(false);
+
+    const doc = createBlankDocument('proj-pin-test', 'Test Wedding', 'wedding');
+    doc.publish.clientPortalEnabled = true;
+    doc.publish.clientPortalPinHash = hash;
+    doc.publish.clientPortalPinSalt = salt;
+
+    const stripped = stripClientPortalSecrets(doc);
+    expect(stripped.publish.clientPortalEnabled).toBeUndefined();
+    expect(stripped.publish.clientPortalPinHash).toBeUndefined();
+    expect(stripped.publish.clientPortalPinSalt).toBeUndefined();
+    // Original object is not mutated
+    expect(doc.publish.clientPortalPinHash).toBe(hash);
   });
 });

@@ -1,16 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { ArrowLeft, Check, Copy, Download, ExternalLink, Globe, Loader2 } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Download, ExternalLink, Globe, Loader2, Lock } from 'lucide-react';
 import type { AnalyticsSummary, ProjectRecord } from '../../core/document/schema';
 import { coupleSlugify, getProjectHandle, slugify } from '../../core/utils/tokens';
 import { repository } from '../../services/repository';
 import { useAuthStore } from '../../services/authStore';
 import { CapsuleBarChart, SegmentedDonutChart } from '../../components/charts/InveloCharts';
+import { useWorkspacePortal } from '../workspace/WorkspacePortalContext';
 
 export function PublishPage({ mode = 'admin' }: { mode?: 'admin' | 'workspace' }) {
   const { projectId } = useParams<{ projectId: string }>();
   const { user } = useAuthStore();
+  const portal = useWorkspacePortal();
+  const isClientMode =
+    mode === 'workspace' && portal?.accessMode === 'client' && Boolean(portal.clientToken);
 
   const [project, setProject] = useState<ProjectRecord | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
@@ -31,7 +35,27 @@ export function PublishPage({ mode = 'admin' }: { mode?: 'admin' | 'workspace' }
       : import.meta.env.VITE_APP_BASE_URL || 'https://mendaraa.com';
 
   const load = async () => {
-    if (!user || !projectId) return;
+    if (!projectId) return;
+    if (isClientMode && portal?.clientToken) {
+      try {
+        const summary = await repository.getClientWorkspaceSummary(projectId, portal.clientToken);
+        const p = summary.project;
+        setProject(p);
+        setAnalytics(summary.analytics);
+        setSlug(p.slug || coupleSlugify(p.name) || slugify(p.name));
+        setSeoTitle(p.document.publish.seoTitle || p.name);
+        setSeoDescription(p.document.publish.seoDescription || '');
+        setOgImageUrl(p.document.publish.ogImageUrl || '');
+        portal.refreshProject(p);
+      } catch (err) {
+        if ((err as { status?: number } | null)?.status === 401) {
+          portal.lockClientSession();
+        }
+      }
+      return;
+    }
+
+    if (!user) return;
     const p = await repository.getProject(user, projectId);
     setProject(p);
     if (!p) {
@@ -48,7 +72,7 @@ export function PublishPage({ mode = 'admin' }: { mode?: 'admin' | 'workspace' }
 
   useEffect(() => {
     load();
-  }, [user, projectId]);
+  }, [user, projectId, isClientMode, portal?.clientToken]);
 
   const publicUrl = project?.slug ? `${origin}/${project.slug}` : '';
 
@@ -145,6 +169,15 @@ export function PublishPage({ mode = 'admin' }: { mode?: 'admin' | 'workspace' }
             </span>
           </div>
 
+          {isClientMode && (
+            <div className="flex items-start gap-2.5 rounded-[14px] bg-[var(--card-2)] px-4 py-3 text-xs text-[var(--muted)]">
+              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ink-2)]" />
+              <span>
+                Mode lihat saja untuk klien. Pengaturan URL, SEO, dan tombol Publish dikelola oleh admin Mendaraa.
+              </span>
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-semibold text-[var(--ink-2)]">
               Invitation URL Slug
@@ -154,10 +187,11 @@ export function PublishPage({ mode = 'admin' }: { mode?: 'admin' | 'workspace' }
               <input
                 type="text"
                 required
+                readOnly={isClientMode}
                 value={slug}
                 onChange={(e) => setSlug(slugify(e.target.value))}
                 placeholder="fajarazro"
-                className="h-[42px] w-full bg-transparent text-sm font-semibold text-[var(--ink)] outline-none"
+                className="h-[42px] w-full bg-transparent text-sm font-semibold text-[var(--ink)] outline-none read-only:opacity-75"
               />
             </div>
           </div>
@@ -168,9 +202,10 @@ export function PublishPage({ mode = 'admin' }: { mode?: 'admin' | 'workspace' }
             </label>
             <input
               type="text"
+              readOnly={isClientMode}
               value={seoTitle}
               onChange={(e) => setSeoTitle(e.target.value)}
-              className="inv-input mt-1.5 w-full"
+              className="inv-input mt-1.5 w-full read-only:opacity-75"
             />
           </div>
 
@@ -180,9 +215,10 @@ export function PublishPage({ mode = 'admin' }: { mode?: 'admin' | 'workspace' }
             </label>
             <textarea
               rows={2}
+              readOnly={isClientMode}
               value={seoDescription}
               onChange={(e) => setSeoDescription(e.target.value)}
-              className="mt-1.5 w-full rounded-[10px] bg-[var(--card)] p-3 text-sm text-[var(--ink)] shadow-[inset_0_0_0_1px_var(--line-2)] outline-none"
+              className="mt-1.5 w-full rounded-[10px] bg-[var(--card)] p-3 text-sm text-[var(--ink)] shadow-[inset_0_0_0_1px_var(--line-2)] outline-none read-only:opacity-75"
             />
           </div>
 
@@ -192,10 +228,11 @@ export function PublishPage({ mode = 'admin' }: { mode?: 'admin' | 'workspace' }
             </label>
             <input
               type="url"
+              readOnly={isClientMode}
               value={ogImageUrl}
               onChange={(e) => setOgImageUrl(e.target.value)}
               placeholder="https://..."
-              className="inv-input mt-1.5 w-full"
+              className="inv-input mt-1.5 w-full read-only:opacity-75"
             />
           </div>
 
@@ -205,52 +242,54 @@ export function PublishPage({ mode = 'admin' }: { mode?: 'admin' | 'workspace' }
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2 pt-2">
-            <button
-              type="submit"
-              disabled={saving || unpublishing}
-              className={`inv-btn-primary ${justPublished ? 'inv-btn-success animate-btn-pop' : ''}`}
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Syncing &amp; Publishing...</span>
-                </>
-              ) : justPublished ? (
-                <>
-                  <Check className="h-4 w-4" />
-                  <span>Published &amp; Synced!</span>
-                </>
-              ) : (
-                <>
-                  <Globe className="h-4 w-4" />
-                  <span>
-                    {project.status === 'published'
-                      ? 'Update Published Snapshot'
-                      : 'Publish Invitation'}
-                  </span>
-                </>
-              )}
-            </button>
-
-            {project.status === 'published' && (
+          {!isClientMode && (
+            <div className="flex flex-wrap items-center gap-2 pt-2">
               <button
-                type="button"
+                type="submit"
                 disabled={saving || unpublishing}
-                onClick={handleUnpublish}
-                className="inv-btn-secondary"
+                className={`inv-btn-primary ${justPublished ? 'inv-btn-success animate-btn-pop' : ''}`}
               >
-                {unpublishing ? (
+                {saving ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Unpublishing...</span>
+                    <span>Syncing &amp; Publishing...</span>
+                  </>
+                ) : justPublished ? (
+                  <>
+                    <Check className="h-4 w-4" />
+                    <span>Published &amp; Synced!</span>
                   </>
                 ) : (
-                  <span>Unpublish</span>
+                  <>
+                    <Globe className="h-4 w-4" />
+                    <span>
+                      {project.status === 'published'
+                        ? 'Update Published Snapshot'
+                        : 'Publish Invitation'}
+                    </span>
+                  </>
                 )}
               </button>
-            )}
-          </div>
+
+              {project.status === 'published' && (
+                <button
+                  type="button"
+                  disabled={saving || unpublishing}
+                  onClick={handleUnpublish}
+                  className="inv-btn-secondary"
+                >
+                  {unpublishing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Unpublishing...</span>
+                    </>
+                  ) : (
+                    <span>Unpublish</span>
+                  )}
+                </button>
+              )}
+            </div>
+          )}
         </form>
 
         {/* Dark Invelo Hero Share & QR Card */}
