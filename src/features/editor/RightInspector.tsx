@@ -157,7 +157,7 @@ export function InspectorContent() {
   const [fontModal, setFontModal] = useState<{
     open: boolean;
     tab: 'upload' | 'local';
-    target: 'single' | 'group';
+    target: 'single' | 'group' | 'rsvp-heading' | 'rsvp-body';
   }>({ open: false, tab: 'upload', target: 'single' });
 
   useEffect(() => {
@@ -1472,6 +1472,123 @@ export function InspectorContent() {
                     </label>
                   </div>
 
+                  {/* Jenis Font (Heading & Body/Form) */}
+                  <div className="space-y-2 rounded-lg bg-stone-50 p-2 ring-1 ring-stone-200/80">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-500">
+                      Jenis Font
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-[10px] font-medium text-stone-600">
+                        Font Judul
+                        <select
+                          value={typeof p.headingFont === 'string' ? p.headingFont : ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val) ensureFontAttachedToDocument(val);
+                            updateProp('headingFont', val);
+                          }}
+                          className="mt-0.5 w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs text-stone-900"
+                        >
+                          <option value="">Ikuti Tema ({document.theme.headingFont})</option>
+                          {customFontFamilies.length > 0 && (
+                            <optgroup label="My Fonts (Synced)">
+                              {customFontFamilies.map((f) => (
+                                <option key={`rsvp-h-my-${f}`} value={f}>
+                                  {f}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          <optgroup label="Google Fonts">
+                            {GOOGLE_FONT_CATALOG.map((f) => (
+                              <option key={`rsvp-h-g-${f}`} value={f}>
+                                {f}
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
+                      </label>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFontModal({ open: true, tab: 'upload', target: 'rsvp-heading' })
+                          }
+                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-stone-200 bg-white py-1 text-[10px] font-semibold text-stone-700 hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                        >
+                          <Upload className="h-3 w-3" />
+                          <span>Upload Font</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFontModal({ open: true, tab: 'local', target: 'rsvp-heading' })
+                          }
+                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-stone-200 bg-white py-1 text-[10px] font-semibold text-stone-700 hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                        >
+                          <Laptop className="h-3 w-3" />
+                          <span>Font Lokal</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1 border-t border-stone-200/70 pt-2">
+                      <label className="block text-[10px] font-medium text-stone-600">
+                        Font Isi &amp; Form
+                        <select
+                          value={typeof p.bodyFont === 'string' ? p.bodyFont : ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val) ensureFontAttachedToDocument(val);
+                            updateProp('bodyFont', val);
+                          }}
+                          className="mt-0.5 w-full rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs text-stone-900"
+                        >
+                          <option value="">Ikuti Tema ({document.theme.bodyFont})</option>
+                          {customFontFamilies.length > 0 && (
+                            <optgroup label="My Fonts (Synced)">
+                              {customFontFamilies.map((f) => (
+                                <option key={`rsvp-b-my-${f}`} value={f}>
+                                  {f}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          <optgroup label="Google Fonts">
+                            {GOOGLE_FONT_CATALOG.map((f) => (
+                              <option key={`rsvp-b-g-${f}`} value={f}>
+                                {f}
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
+                      </label>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFontModal({ open: true, tab: 'upload', target: 'rsvp-body' })
+                          }
+                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-stone-200 bg-white py-1 text-[10px] font-semibold text-stone-700 hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                        >
+                          <Upload className="h-3 w-3" />
+                          <span>Upload Font</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFontModal({ open: true, tab: 'local', target: 'rsvp-body' })
+                          }
+                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-stone-200 bg-white py-1 text-[10px] font-semibold text-stone-700 hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                        >
+                          <Laptop className="h-3 w-3" />
+                          <span>Font Lokal</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
                   {/* Heading & Subheading */}
                   <label className="block text-[10px] font-medium text-stone-500">
                     Judul Form
@@ -2452,6 +2569,22 @@ export function InspectorContent() {
                 );
               }
             }
+          } else if (selected && fontModal.target === 'rsvp-heading') {
+            updateComponent(selected.id, (c) => ({
+              ...c,
+              props: {
+                ...c.props,
+                headingFont: font.familyName,
+              },
+            }));
+          } else if (selected && fontModal.target === 'rsvp-body') {
+            updateComponent(selected.id, (c) => ({
+              ...c,
+              props: {
+                ...c.props,
+                bodyFont: font.familyName,
+              },
+            }));
           } else if (selected) {
             updateComponent(selected.id, (c) => ({
               ...c,

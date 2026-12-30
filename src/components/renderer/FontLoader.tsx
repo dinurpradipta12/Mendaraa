@@ -18,6 +18,14 @@ export function FontLoader({ document: doc }: FontLoaderProps) {
         if (cmp.style.typography?.fontFamily) {
           usedFamilies.add(cmp.style.typography.fontFamily);
         }
+        const propHeadingFont = cmp.props?.headingFont;
+        if (typeof propHeadingFont === 'string' && propHeadingFont.trim()) {
+          usedFamilies.add(propHeadingFont.trim());
+        }
+        const propBodyFont = cmp.props?.bodyFont;
+        if (typeof propBodyFont === 'string' && propBodyFont.trim()) {
+          usedFamilies.add(propBodyFont.trim());
+        }
       }
     }
 

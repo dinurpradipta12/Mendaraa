@@ -546,6 +546,75 @@ export function ContextualEditingBar() {
             true
           )}
 
+        {/* 1b. RSVP FORM FONTS */}
+        {!isMulti && selected?.type === 'rsvp' && (
+          <>
+            <select
+              aria-label="Font judul RSVP"
+              title="Font judul RSVP"
+              value={
+                typeof selected.props.headingFont === 'string' ? selected.props.headingFont : ''
+              }
+              onChange={(e) =>
+                updateComponent(selected.id, (c) => ({
+                  ...c,
+                  props: { ...c.props, headingFont: e.target.value },
+                }))
+              }
+              className="h-7 max-w-[144px] rounded-md border border-[var(--line-2)] bg-[var(--card-2)] px-2 text-[11px] font-medium text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+            >
+              <option value="">Judul: Tema</option>
+              {customFonts.length > 0 && (
+                <optgroup label="My Fonts">
+                  {customFonts.map((f) => (
+                    <option key={`rsvp-ch-${f}`} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Google Fonts">
+                {googleFonts.map((f) => (
+                  <option key={`rsvp-gh-${f}`} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+
+            <select
+              aria-label="Font isi RSVP"
+              title="Font isi & form RSVP"
+              value={typeof selected.props.bodyFont === 'string' ? selected.props.bodyFont : ''}
+              onChange={(e) =>
+                updateComponent(selected.id, (c) => ({
+                  ...c,
+                  props: { ...c.props, bodyFont: e.target.value },
+                }))
+              }
+              className="h-7 max-w-[144px] rounded-md border border-[var(--line-2)] bg-[var(--card-2)] px-2 text-[11px] font-medium text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+            >
+              <option value="">Isi: Tema</option>
+              {customFonts.length > 0 && (
+                <optgroup label="My Fonts">
+                  {customFonts.map((f) => (
+                    <option key={`rsvp-cb-${f}`} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Google Fonts">
+                {googleFonts.map((f) => (
+                  <option key={`rsvp-gb-${f}`} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          </>
+        )}
+
         {/* 2. IMAGE */}
         {isImage && selected && (() => {
           const aiJob = aiProcessing[selected.id];

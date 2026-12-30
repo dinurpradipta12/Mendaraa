@@ -516,6 +516,7 @@ function RsvpBlock({
   props,
   theme,
   textColor,
+  bodyFont,
   guest,
   mode,
   wishes = [],
@@ -524,6 +525,7 @@ function RsvpBlock({
   props: Record<string, unknown>;
   theme: ThemeConfig;
   textColor?: string;
+  bodyFont?: string;
   guest?: GuestContextInfo | null;
   mode: 'editor' | 'preview' | 'public';
   wishes?: PublicRsvpWish[];
@@ -562,6 +564,14 @@ function RsvpBlock({
     typeof props.headingColor === 'string' && props.headingColor.trim()
       ? props.headingColor
       : resolvedTextColor;
+  const resolvedHeadingFont =
+    typeof props.headingFont === 'string' && props.headingFont.trim()
+      ? props.headingFont.trim()
+      : theme.headingFont;
+  const resolvedBodyFont =
+    typeof props.bodyFont === 'string' && props.bodyFont.trim()
+      ? props.bodyFont.trim()
+      : bodyFont || theme.bodyFont;
 
   const namePlaceholder = String(props.namePlaceholder ?? 'Your full name') || 'Your full name';
   const attendingLabel = String(props.attendingLabel ?? 'Attending') || 'Attending';
@@ -629,11 +639,15 @@ function RsvpBlock({
     status === 'attending' ? attendingLabel : status === 'maybe' ? maybeLabel : unableLabel;
 
   return (
-    <div id="rsvp" className="flex h-full w-full flex-col overflow-y-auto text-left">
+    <div
+      id="rsvp"
+      className="flex h-full w-full flex-col overflow-y-auto text-left"
+      style={{ fontFamily: resolvedBodyFont }}
+    >
       <div className="shrink-0">
         <h3
           className="text-lg font-semibold"
-          style={{ fontFamily: theme.headingFont, color: headingColor }}
+          style={{ fontFamily: resolvedHeadingFont, color: headingColor }}
         >
           {String(props.heading ?? 'Kindly Reply (RSVP)')}
         </h3>
@@ -655,7 +669,7 @@ function RsvpBlock({
             type="button"
             onClick={() => setSubmitted(false)}
             className="mt-3 text-xs font-medium underline"
-            style={{ color: btnColor }}
+            style={{ color: btnColor, fontFamily: resolvedBodyFont }}
           >
             Ubah jawaban
           </button>
@@ -668,6 +682,7 @@ function RsvpBlock({
             onChange={(e) => setName(e.target.value)}
             placeholder={namePlaceholder}
             disabled={mode === 'editor'}
+            style={{ fontFamily: resolvedBodyFont }}
             className="w-full rounded-lg border border-stone-200 bg-white/90 px-3 py-1.5 text-xs text-stone-900 outline-none focus:border-stone-400"
           />
 
@@ -689,6 +704,7 @@ function RsvpBlock({
                   borderColor: attendance === val ? btnColor : `${btnColor}44`,
                   backgroundColor: attendance === val ? btnColor : 'transparent',
                   color: attendance === val ? btnTextColor : resolvedTextColor,
+                  fontFamily: resolvedBodyFont,
                 }}
               >
                 {label}
@@ -703,6 +719,7 @@ function RsvpBlock({
                 value={guestCount}
                 disabled={mode === 'editor'}
                 onChange={(e) => setGuestCount(Number(e.target.value))}
+                style={{ fontFamily: resolvedBodyFont }}
                 className="rounded-lg border border-stone-200 bg-white px-2 py-1 text-xs text-stone-900"
               >
                 {Array.from({ length: Math.max(1, maxGuests) }, (_, i) => i + 1).map((n) => (
@@ -721,6 +738,7 @@ function RsvpBlock({
               disabled={mode === 'editor'}
               onChange={(e) => setCustomAnswer(e.target.value)}
               placeholder={customQuestion}
+              style={{ fontFamily: resolvedBodyFont }}
               className="w-full rounded-lg border border-stone-200 bg-white/90 px-3 py-1.5 text-xs text-stone-900 outline-none"
             />
           )}
@@ -732,6 +750,7 @@ function RsvpBlock({
               disabled={mode === 'editor'}
               onChange={(e) => setMessage(e.target.value)}
               placeholder={messagePlaceholder}
+              style={{ fontFamily: resolvedBodyFont }}
               className="w-full resize-none rounded-lg border border-stone-200 bg-white/90 px-3 py-1.5 text-xs text-stone-900 outline-none"
             />
           )}
@@ -742,7 +761,7 @@ function RsvpBlock({
             type="submit"
             disabled={submitting || mode === 'editor'}
             className="w-full rounded-lg py-2 text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-75"
-            style={{ backgroundColor: btnColor, color: btnTextColor }}
+            style={{ backgroundColor: btnColor, color: btnTextColor, fontFamily: resolvedBodyFont }}
           >
             {submitting ? 'Mengirim...' : submitLabel}
           </button>
@@ -756,7 +775,9 @@ function RsvpBlock({
           style={{ borderColor: `${btnColor}33` }}
         >
           <div className="mb-2 flex items-center justify-between text-[11px] font-semibold">
-            <span style={{ color: headingColor }}>{wishesHeading}</span>
+            <span style={{ fontFamily: resolvedHeadingFont, color: headingColor }}>
+              {wishesHeading}
+            </span>
             <span className="opacity-60">{mergedWishes.length}</span>
           </div>
           {mergedWishes.length === 0 ? (
@@ -1461,6 +1482,7 @@ export function ComponentRenderer({
           props={p}
           theme={theme}
           textColor={s.color}
+          bodyFont={s.typography?.fontFamily}
           guest={guest}
           mode={mode}
           wishes={rsvpWishes}
