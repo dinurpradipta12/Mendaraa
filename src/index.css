@@ -75,6 +75,11 @@
 }
 
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
   body {
     font-family: 'Urbanist', 'Inter', system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums;

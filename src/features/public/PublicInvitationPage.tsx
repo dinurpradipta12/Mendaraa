@@ -23,7 +23,10 @@ function useResponsiveBreakpoint(): {
   viewportHeight: number;
 } {
   const get = () => {
-    const w = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    const w =
+      typeof window !== 'undefined'
+        ? Math.min(window.innerWidth, window.document.documentElement.clientWidth || window.innerWidth)
+        : 1024;
     const h = typeof window !== 'undefined' ? window.innerHeight : 760;
     const bp: Breakpoint = w < 640 ? 'mobile' : w < 1024 ? 'tablet' : 'desktop';
     return { breakpoint: bp, viewportWidth: w, viewportHeight: h };
@@ -32,7 +35,11 @@ function useResponsiveBreakpoint(): {
   useEffect(() => {
     const onResize = () => setState(get());
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
   }, []);
   return state;
 }
@@ -244,7 +251,7 @@ export function PublicInvitationPage() {
       className={
         useCustomCoverGate && !opened
           ? 'h-screen overflow-hidden'
-          : 'min-h-screen'
+          : 'min-h-screen overflow-x-clip'
       }
       style={{
         backgroundColor: isFramedFallback ? '#141416' : doc.theme.backgroundColor,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Calendar,
@@ -891,6 +891,8 @@ export function ComponentRenderer({
   onSubmitRsvp,
 }: ComponentRendererProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const textBoxRef = useRef<HTMLDivElement>(null);
+  const textSpanRef = useRef<HTMLSpanElement>(null);
   const interactive = mode !== 'editor';
   const hasWaitingEntrance =
     mode !== 'editor' &&
@@ -963,6 +965,65 @@ export function ComponentRenderer({
   const backdropBlurVal = s.backdropBlur ?? 0;
   const scaledPadding = isShape ? 0 : Math.round(s.padding * uniformScale);
   const scaledLetterSpacing = typo ? Number((typo.letterSpacing * uniformScale).toFixed(2)) : undefined;
+  const textContent = isText ? interpolateGuestText(String(p.text ?? ''), guest) : '';
+
+  // Cross-OS font-metric safety: iOS Safari / CoreText can render bold display numerals/words
+  // slightly wider than Chrome. Never break mid-word; gently shrink font size only when a
+  // single word/line actually exceeds its text box width.
+  useLayoutEffect(() => {
+    const box = textBoxRef.current;
+    const span = textSpanRef.current;
+    if (!isText || !box || !span) return;
+    if (mode === 'editor' || !fontSize) {
+      box.style.fontSize = '';
+      return;
+    }
+
+    let cancelled = false;
+    const measureAndFit = () => {
+      if (cancelled || !textBoxRef.current || !textSpanRef.current) return;
+      const curBox = textBoxRef.current;
+      const curSpan = textSpanRef.current;
+      curBox.style.fontSize = `${fontSize}px`;
+      const avail = curBox.clientWidth;
+      const needed = curSpan.scrollWidth;
+      if (avail > 0 && needed > avail + 0.5) {
+        const factor = Math.max(0.65, Math.min(1, (avail - 1) / needed));
+        curBox.style.fontSize = `${Number((fontSize * factor).toFixed(2))}px`;
+      }
+    };
+
+    measureAndFit();
+
+    const fontsApi = typeof window !== 'undefined' ? window.document.fonts : undefined;
+    if (fontsApi?.ready) {
+      void fontsApi.ready.then(measureAndFit).catch(() => {});
+    }
+    const onFontsDone = () => measureAndFit();
+    fontsApi?.addEventListener?.('loadingdone', onFontsDone);
+
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => measureAndFit())
+        : null;
+    ro?.observe(box);
+
+    return () => {
+      cancelled = true;
+      fontsApi?.removeEventListener?.('loadingdone', onFontsDone);
+      ro?.disconnect();
+    };
+  }, [
+    isText,
+    mode,
+    fontSize,
+    textContent,
+    typo?.fontFamily,
+    typo?.fontWeight,
+    typo?.fontStyle,
+    scaledLetterSpacing,
+    breakpoint,
+  ]);
 
   const wrapperStyle: React.CSSProperties = {
     width: '100%',
@@ -985,6 +1046,7 @@ export function ComponentRenderer({
     fontSize: fontSize ? `${fontSize}px` : undefined,
     fontWeight: typo?.fontWeight,
     fontStyle: typo?.fontStyle,
+    fontVariantNumeric: component.type === 'countdown' ? 'tabular-nums' : 'normal',
     lineHeight: typo?.lineHeight,
     letterSpacing: scaledLetterSpacing !== undefined ? `${scaledLetterSpacing}px` : undefined,
     textAlign: typo?.textAlign,
@@ -1008,15 +1070,19 @@ export function ComponentRenderer({
         className={`h-full w-full ${maskClass}`}
       >
       {component.type === 'text' && (
-        <div className="flex h-full w-full items-center justify-center whitespace-pre-wrap break-words">
+        <div
+          ref={textBoxRef}
+          className="flex h-full w-full items-center justify-center whitespace-pre-wrap [overflow-wrap:normal] [word-break:normal]"
+        >
           <span
+            ref={textSpanRef}
             className="w-full"
             style={{
               display: 'inline-block',
               transform: typo?.shearDeg ? `skewX(${-typo.shearDeg}deg)` : undefined,
             }}
           >
-            {interpolateGuestText(String(p.text ?? ''), guest)}
+            {textContent}
           </span>
         </div>
       )}

@@ -147,6 +147,9 @@ export function PageRenderer({
         width: outerWidth,
         height: outerHeight,
         isolation: 'isolate',
+        fontVariantNumeric: 'normal',
+        WebkitTextSizeAdjust: '100%',
+        textSizeAdjust: '100%',
         backgroundColor: bg.type === 'color' ? bg.color : theme.backgroundColor,
         backgroundImage: bg.type === 'gradient' ? bg.gradient : undefined,
       }}
